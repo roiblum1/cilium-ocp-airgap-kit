@@ -1,0 +1,182 @@
+# What the E2E suite tests
+
+`e2e/run.sh` verifies open-source **Cilium 1.20.5 as the CNI of OpenShift 4.22** (UPI, disconnected), from node health to north-south L7. This page covers:
+- what each suite checks and how it decides PASS/FAIL
+- where the suite itself was validated
+- what is **not** covered
+
+The full list of check IDs is in [`e2e-checks.md`](e2e-checks.md). How to run it is in [`../AGENTS.md`](../AGENTS.md).
+
+**Ground rules every suite follows**
+- Only the images from `imageset-cilium-1.20.5.yaml`: echo server (HTTP 8080 / gRPC 7070 / TCP 9090; it reports pod name, client IP, URL and headers), alpine-curl, busybox, network-perf.
+- Pods pass OpenShift `restricted-v2` and upstream "restricted" PSA. The exceptions are the host-network client and the connectivity/perf namespaces, which get explicit SCC bindings.
+- A check that cannot run its setup reports **FAIL** ("test setup broken, result unknown"), never PASS.
+- Balancing checks open a **new TCP connection per request** (one `curl` each), so they measure Cilium's per-connection backend selection.
+- "Traffic during …" checks send a request every 0.2 s (2 s timeout) for `LOAD_SECONDS` and count non-2xx/3xx answers.
+
+## Coverage by area
+
+### 1. Platform and Cilium health: `health` (H01–H09)
+| What | How / pass criteria |
+|---|---|
+| Cilium components | `cilium` DaemonSet ready on every node; `cilium-operator`, `cilium-envoy`, `hubble-relay` rolled out |
+| Agent health per node | `cilium-dbg status --brief` = OK; *Cluster health* N/N nodes reachable (proves VXLAN UDP 8472 + TCP 4240 + ICMP across segments) |
+| kube-proxy replacement | KPR = True on the agent; no kube-proxy / OVN-K / SDN DaemonSet; CNO `deployKubeProxy=false`; networkType = Cilium |
+| IPAM | Every CiliumNode has a pod CIDR; per-node allocation reported |
+| OpenShift | `co/network` Available and not Degraded, multus ready, all ClusterOperators healthy |
+| Upstream conformance | `cilium connectivity test` (cilium-cli v0.20.3) with every image redirected to the mirror. Internet-dependent tests are excluded unless `CT_EXTERNAL_*` names internal targets. Exit code 0 = PASS; JUnit in artifacts |
+
+### 2. Monitoring: `monitoring` (M01–M09)
+| What | How / pass criteria |
+|---|---|
+| Metrics enabled | `cilium-config` has agent / operator / Hubble metrics settings |
+| Endpoints serve | API-server pod proxy to agent :9962, operator :9963, Hubble :9965, Envoy :9964 returns `cilium_*` / `cilium_operator_*` / `hubble_*` / `envoy_*` samples |
+| Services + ServiceMonitors | 4 metrics Services with endpoints; 4 ServiceMonitors; namespace has the cluster-monitoring label |
+| Scraping | `up == 1` for every target of each job (PromQL via `promtool` in the Prometheus pod) |
+| Dashboard labels | Series exist with `k8s_app="cilium"`, `io_cilium_app="operator"`, `cluster` (what the dashboards filter on) |
+| Grafana | Healthy; datasource health OK with its token; 6 dashboards in folder *Cilium* |
+| Dashboards show data | Generates DNS + HTTP traffic through Cilium's proxies, waits two scrapes, then runs **every panel query** (variables widened to `.*`) through Grafana's datasource proxy. Each dashboard needs at least one panel with data. Per-dashboard counts are recorded |
+
+### 3. Pod churn benchmark: `churn` (C01–C09)
+| What | How / pass criteria |
+|---|---|
+| Burst create | `CHURN_PODS_PER_NODE` × nodes pods (topology-spread) until all Ready. Wall time, pods/s, and per-pod percentiles: create→scheduled, **scheduled→network ready** (`PodReadyToStartContainers`, i.e. sandbox + CNI ADD), scheduled→container start, create→Ready |
+| Addressing | Every pod has an IP, all unique; one CiliumEndpoint per pod |
+| Burst delete + leaks | Scale to 0 until all pods are gone; within 90 s **no CiliumEndpoint and no IPAM allocation** remains for the namespace on any node |
+| Soak | `CHURN_CYCLES` × (up, down), each cycle with a new label set (new security identity). Per-cycle times; leak check again; identity count (INFO, GC runs after about 15 min) |
+| Network at container start | `JOB_PODS` short-lived Job pods whose **first** action is DNS + TCP + HTTP to a ClusterIP, with no retry. PASS = 0 failures |
+| Rollout under load | `rollout restart` of a 4-replica Deployment behind a ClusterIP during continuous requests. PASS = **0 failed requests** |
+| Density (optional) | `DENSITY_PODS_PER_NODE` pods per node all Ready, IPAM per node, release afterwards |
+| Agent stability | No Cilium pod restart during the suite; no `level=error` agent log lines (WARN); API rate-limiter and regeneration-time metrics before/after |
+
+### 4. StatefulSets: `sts` (S01–S07)
+| What | How / pass criteria |
+|---|---|
+| Start-up | Parallel StatefulSet, time to all Ready, per-pod latencies |
+| Stable identity | `<pod>.<headless>` reaches exactly that pod (by the echoed hostname); headless DNS returns one A record per ready pod |
+| Pod replacement | Delete one pod: recreated and Ready; new IP; **the DNS name follows the new pod**; time to reachable by name |
+| Scale | Down to 2: ClusterIP balances only over the remaining pods. Back up: balances over all |
+| Rolling update under load | Update the pod template during continuous ClusterIP requests. PASS = 0 failed requests |
+| PVC (optional) | Data on the volume survives pod replacement (`STS_STORAGE_CLASS`) |
+
+### 5. Services, east-west load balancing: `services` (V01–V08)
+| What | How / pass criteria |
+|---|---|
+| ClusterIP distribution | From a client **on every node**: every backend answers, no errors, max deviation from the mean ≤ 60 % per client and ≤ 35 % aggregated |
+| sessionAffinity ClientIP | All requests from one client hit one backend |
+| internalTrafficPolicy Local | Only node-local backends answer |
+| NodePort | Every node answers on the NodePort from the external client |
+| Host-network client | ClusterIP works from a `hostNetwork` pod (socket LB in the host namespace) |
+| Plain TCP + DNS | TCP echo via ClusterIP:9090; cluster DNS (UDP) through the DNS ClusterIP |
+| Backend scale under load | Scale backends 3→1→3 during traffic. PASS = 0 failed requests |
+| Service programming benchmark | `SVC_COUNT` Services in one apply: time until the last one is reachable; all present in the agent's BPF service map |
+
+### 6. Network policy: `netpol` (N01–N09)
+Every "blocked" expectation is checked via both the ClusterIP and the pod IP.
+
+| What | How / pass criteria |
+|---|---|
+| Baseline | Everything connects without policy |
+| Default-deny ingress | Everything blocked; **time until enforced** measured |
+| namespaceSelector AND podSelector | Only the matching pod in the matching namespace gets in; **time until allowed** measured |
+| Port-level | 8080 allowed, 9090 blocked |
+| Egress default-deny + DNS | Allowed by name (DNS to the DNS pods' real ports, 53 **and 5353** on OpenShift), other namespace blocked |
+| L7 HTTP (Envoy) | CiliumNetworkPolicy: GET /allowed → 200, GET /denied → 403, POST → 403; L3 still enforced |
+| Deny wins | CiliumClusterwideNetworkPolicy `ingressDeny` blocks a namespace despite an allow-all NetworkPolicy |
+| Visibility | `hubble observe --verdict DROPPED` shows the policy drops |
+| FQDN | `toFQDNs` allows exactly the internal FQDN (registry by default); in-cluster traffic not in the policy is blocked |
+
+### 7. OpenShift Routes: `routes` (R01–R05)
+| What | How / pass criteria |
+|---|---|
+| HTTP + edge-TLS Routes | Through the default IngressController from the external client |
+| Router balancing | roundrobin over 3 backends |
+| Router + NetworkPolicy | The OpenShift-documented "allow from openshift-ingress" policy. **Expected WARN with Cilium**: the host-network router is identity `host`/`remote-node`. R05 proves `fromEntities: [host, remote-node]` works |
+
+### 8. LoadBalancer without BGP, L2 announcements: `lb-l2` (L01–L06)
+| What | How / pass criteria |
+|---|---|
+| LB-IPAM | IP from the pool within 60 s; pool conflict detection |
+| Leader election | One announcing node holds the Lease |
+| Reachability + balancing | External client → VIP balanced over all backends; source IP seen by backends recorded |
+| ARP | Exactly one MAC answers ARP for the VIP (when `arping` exists) |
+| Failover | Stop announcing from the leader during traffic: **Lease moves**, time measured, traffic recovers (GARP picked up) |
+| Agent restart on leader (`ALLOW_DISRUPTIVE=1`) | Traffic recovers |
+
+### 9. LoadBalancer with BGP: `lb-bgp` (B01–B09) + [`aci-bgp-and-l2.md`](aci-bgp-and-l2.md)
+| What | How / pass criteria |
+|---|---|
+| Control plane | CiliumBGPNodeConfig per bare-metal node; **every node ↔ every peer Established** (time measured) |
+| Advertisement | VIP from the BGP pool; every node advertises the /32; optional check that it is on the leaf (`BGP_PEER_SHOW`) |
+| Data plane | Routed external client → VIP balanced over all backends |
+| ECMP | The fabric spreads traffic over several bare-metal nodes (ingress node identified by its SNAT address) |
+| externalTrafficPolicy Local | Only nodes with a local backend advertise; client source IP preserved |
+| Failover | One node stops peering during traffic: traffic recovers through the others; session re-established after relabel |
+| Graceful restart (`ALLOW_DISRUPTIVE=1`) | Agent restart on a BGP node: ≤ 2 failed requests, sessions back |
+
+### 10. North-south L7 through Envoy: `gateway` (I01–I05, G00–G07)
+| What | How / pass criteria |
+|---|---|
+| Cilium Ingress | Path routing, host routing, unknown host → 404, TLS termination, HTTP→HTTPS redirect on TLS hosts, Envoy balancing, default-deny blocks Envoy until `fromEntities: [ingress]` |
+| Gateway API (any GatewayClass; `cilium` when Accepted) | Gateway Programmed with an address from an LB pool; HTTPRoute Accepted/ResolvedRefs; path + header matches; unmatched → 404; **80/20 weighted split within ±10 points**; request/response header modifiers; URL rewrite; redirect 301; HTTPS listener; cross-namespace backend refused without and allowed with a ReferenceGrant |
+
+On OpenShift 4.22, `G00` is **SKIP by design**: Cilium's Gateway API controller cannot run there (see `AGENTS.md` §5.1). The same G-tests can target OpenShift's own Gateway implementation with `GATEWAY_CLASS=<name>`.
+
+### 11. Performance (optional): `perf` (F01)
+`cilium connectivity perf`: netperf TCP_RR, TCP_CRR and TCP_STREAM (single and multi-stream), pod-to-pod and host-to-host, same node and across nodes. JSON results in artifacts.
+
+## Benchmarks the report collects (`metrics.tsv`)
+- **Churn:** burst create/delete wall time, pods/s, and p50/p90/p99/max for create→scheduled, scheduled→network-ready, scheduled→container-start, create→ready (burst, soak, Job pods, StatefulSet)
+- **Services:** time until N new Services are reachable; per-client and aggregated distribution
+- **Policy:** deny and allow propagation time
+- **LB-IPAM:** IP assignment time
+- **L2:** Lease move time, failover traffic window
+- **BGP:** session establishment, failover traffic window
+- **Gateway:** Programmed time, split ratio
+- **Monitoring:** panels with data per dashboard
+- **Perf:** netperf throughput and latency
+
+## Where the suite was validated
+
+The suite was developed and run against two environments before handover. The "bastion" was a RHEL UBI9 container (bash 5.1, Python 3.9, curl 7.76) so it matched the real bastion.
+
+**A. minikube, Cilium 1.20.5.** 3 nodes, Kubernetes 1.37, no kube-proxy, rendered with the same feature set as `cilium-values-ocp422.yaml`. The client sat on the node segment, like the bastion on the VM network. A BGP peer was simulated with FRR 10.7.1: dynamic neighbors, `maximum-paths 8`, L4 ECMP hash, and the client routed through it.
+
+| Suite | Result | Notable numbers |
+|---|---|---|
+| preflight | all PASS (WARN: no REGISTRY, expected there) | 4/4 images pull and run |
+| health | 15/15 PASS | `cilium connectivity test`: **63 tests / 499 actions OK** (75 internet tests skipped by the offline filter) |
+| monitoring | 24/24 PASS (after the retry fix for targets of restarted pods) | panels with data: agent 48/70, operator 3/9 (rest = AWS ENI IPAM), Hubble 25/33, network-ns 6/8, DNS-ns 3/4, L7 HTTP 9/11 |
+| churn | all PASS | 30-pod burst Ready in 3.6 s, deleted in 2.4 s, endpoints + IPs released in 4.4 s; scheduled→network-ready p99 2 s; 30/30 Job pods connected on first try; 0 errors during rollout |
+| sts | all PASS | DNS name follows a replaced pod 6.6 s after delete; 0 errors during rolling update |
+| services | all PASS | ClusterIP max deviation 14–18 % per client, 1 % aggregated; 40 Services reachable 1.1 s after apply |
+| netpol | all PASS | deny enforced in 1.2 s, allow in 0.2 s; Envoy L7 403s; deny-wins; Hubble drops visible |
+| lb-l2 | all PASS | one ARP MAC; Lease moved in 0.94 s with **0 failed requests** |
+| lb-bgp (`ALLOW_DISRUPTIVE=1`) | 12/12 PASS | sessions up in 3.3 s; ECMP over both BGP nodes; node failover and agent restart (graceful restart) with 0 failed requests |
+| gateway | Cilium Ingress 9/9 PASS with OpenShift's exact v1.4.1 Gateway CRDs (G00 SKIP, as on OpenShift) · Gateway API 16/16 PASS after installing v1.6.3 CRDs | 80/20 split measured 75/25 |
+| day-2 tool | `--diff` idempotent (Hubble certs kept), shows a changed value; `--apply` re-rendered and restarted operator → Envoy → agents cleanly | |
+
+Final regression of preflight → gateway after all fixes: **145 PASS, 0 FAIL**, 1 WARN (no REGISTRY), 7 SKIP (routes on non-OpenShift, PVC, density, disruptive tests, FQDN without target).
+
+**B. Shared OpenShift 4.22.23 cluster (OVN-Kubernetes, platform None, 3 nodes).** This ran only the CNI-agnostic parts, to prove OpenShift compatibility: SCC/PSA, the router, DNS on 5353, `promtool` in the platform Prometheus. Cilium-specific checks SKIP there by design.
+
+| Suite | Result |
+|---|---|
+| preflight / health | all test images pass `restricted-v2`; ClusterOperators/multus checks PASS; P04 "no Cilium" FAIL is correct |
+| churn, sts, services | PASS except: S04 hit `kubectl wait --timeout=2s` on a high-latency API link (fixed: plain GET polling), C06 counted one >1 s reply as a failure (load probes now allow 2 s), V04 NodePort unreachable because the test client was outside the lab network |
+| netpol | all Kubernetes NetworkPolicy checks PASS, including egress DNS to OpenShift's DNS pods on 5353 |
+| routes | R01–R04 PASS (HTTP, edge TLS, roundrobin 3 % deviation, and the OpenShift allow-from-ingress policy, which works on OVN-K; with Cilium the same check is expected to WARN) |
+
+Not run anywhere yet, so the real cluster is the first time:
+- Cilium on OpenShift itself
+- the OpenShift platform-monitoring path (Thanos datasource, Route)
+- real ACI BGP and ARP behaviour
+- `perf`
+
+## Not covered: known gaps
+- IPv6 / dual-stack, transparent encryption (WireGuard/IPsec), Egress Gateway, ClusterMesh, BGP pod-CIDR advertisement (native routing), Bandwidth Manager, host firewall: not enabled in this kit.
+- Multus secondary networks (macvlan/SR-IOV) next to Cilium.
+- Node reboot / drain / MachineConfig rollout, OpenShift upgrade and Cilium upgrade with traffic running.
+- Scale beyond the lab and long soaks (hours). Turn up `CHURN_*`, `DENSITY_PODS_PER_NODE`, `SVC_COUNT`, `CHURN_CYCLES` to stretch it.
+- GRPCRoute, TLSRoute, TCPRoute/UDPRoute, BackendTLSPolicy; Hubble UI.
+- Real Cisco ACI. BGP was validated against an FRR router with dynamic neighbors and ECMP. The leaf side is described in `aci-bgp-and-l2.md` and checked on the real fabric by `lb-bgp` (plus `BGP_PEER_SHOW`).

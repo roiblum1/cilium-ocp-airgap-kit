@@ -39,9 +39,50 @@ k8sClientRateLimit:                      # L2 uses one lease per announced Servi
   qps: 30
   burst: 60
 
+# ---------- North-south L7 through Envoy (cilium-envoy DaemonSet) ----------
+# Cilium Ingress: networking.k8s.io/v1 Ingress objects with ingressClassName: cilium.
+# One shared LoadBalancer Service (cilium/cilium-ingress). Its label makes the L2 pool give it an IP;
+# change it to lb.cilium.io/mode: bgp to expose it from the bare-metal nodes over BGP instead.
+ingressController:
+  enabled: true
+  default: false                         # Ingresses without a class stay with the OpenShift router
+  loadbalancerMode: shared
+  service:
+    labels:
+      lb.cilium.io/mode: l2
+# Cilium Gateway API stays OFF on OpenShift 4.22: Cilium 1.20 requires Gateway API >= v1.6.1 CRDs
+# (TLSRoute v1, ReferenceGrant v1). OpenShift 4.22 ships v1.4.1, and its admission policy
+# (openshift-ingress-operator-gatewayapi-crd-admission) blocks anyone but the Ingress Operator from changing them.
+# With it on, the operator only logs "Required GatewayAPI resources are not found". See AGENTS.md, Known limitations.
+# If you enable it later, also set gatewayClass.create: "true". The default "auto" checks for the CRD at render
+# time, and `helm template` (how this kit renders) cannot see the cluster, so no GatewayClass would be created.
+gatewayAPI:
+  enabled: false
+  gatewayClass:
+    create: "true"
+
 # ---------- Observability ----------
+# Metrics endpoints + their Services (scraped by OpenShift monitoring through the ServiceMonitors in
+# monitoring/openshift/, applied on day 2 because the ServiceMonitor CRD does not exist yet at bootstrap).
+# Ports on every node (host network): 9962 agent, 9963 operator, 9964 envoy, 9965 hubble.
+prometheus:
+  enabled: true
+  metricsService: true                   # Service cilium-agent without a ServiceMonitor
 hubble:
   enabled: true
+  metrics:
+    enableOpenMetrics: true
+    # what the bundled Grafana dashboards query. The namespace labels feed the "(Namespace)" dashboards'
+    # source/destination namespace pickers. DNS and HTTP metrics only cover flows through Cilium's DNS/L7 proxy
+    # (pods with a DNS rule or L7 rule in a CiliumNetworkPolicy).
+    enabled:
+    - "dns:labelsContext=source_namespace,destination_namespace"
+    - "drop:labelsContext=source_namespace,destination_namespace"
+    - "tcp:labelsContext=source_namespace,destination_namespace"
+    - "flow:labelsContext=source_namespace,destination_namespace"
+    - "port-distribution:labelsContext=source_namespace,destination_namespace"
+    - "icmp:labelsContext=source_namespace,destination_namespace"
+    - "httpV2:exemplars=true;labelsContext=source_ip,source_namespace,source_workload,destination_ip,destination_namespace,destination_workload,traffic_direction"
   tls:
     auto:
       enabled: true
@@ -72,6 +113,9 @@ image:
   useDigest: false
 operator:
   replicas: 2
+  prometheus:
+    enabled: true
+    metricsService: true                 # Service cilium-operator without a ServiceMonitor
   image:
     repository: REGISTRY/cilium/operator   # chart adds "-generic"
     tag: v1.20.5

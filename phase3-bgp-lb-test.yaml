@@ -19,6 +19,7 @@ kind: CiliumLoadBalancerIPPool
 metadata:
   name: lab-bgp-pool
 spec:
+  allowFirstLastIPs: "No"       # skip the network/broadcast address (10.99.0.0, 10.99.0.31)
   blocks:
   - cidr: 10.99.0.0/27          # <-- routed VIP range, not on any L2 segment
   serviceSelector:

@@ -1,0 +1,116 @@
+# Grafana for the Cilium dashboards, reading OpenShift monitoring through Thanos Querier.
+# Applied by monitoring/install.sh, which fills GRAFANA_IMAGE / PROM_URL and creates the dashboards ConfigMap
+# and the admin password Secret. Needs the image mirrored (see imageset-cilium-1.20.5.yaml, "monitoring").
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cilium-monitoring
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: grafana, namespace: cilium-monitoring}
+---
+# long-lived token for the datasource (read-only access to all cluster metrics)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-prometheus-token
+  namespace: cilium-monitoring
+  annotations: {kubernetes.io/service-account.name: grafana}
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: cilium-grafana-cluster-monitoring-view}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-monitoring-view}
+subjects: [{kind: ServiceAccount, name: grafana, namespace: cilium-monitoring}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-provisioning, namespace: cilium-monitoring}
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+    - name: Prometheus
+      uid: prometheus
+      type: prometheus
+      access: proxy
+      isDefault: true
+      url: $PROM_URL
+      jsonData:
+        httpHeaderName1: Authorization
+        tlsSkipVerify: true          # Thanos Querier uses the service CA; skip to avoid mounting it
+        timeInterval: 30s
+      secureJsonData:
+        httpHeaderValue1: Bearer $PROM_TOKEN
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+    - name: cilium
+      folder: Cilium
+      type: file
+      disableDeletion: true
+      allowUiUpdates: false
+      options: {path: /var/lib/grafana-dashboards/cilium}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: cilium-monitoring, labels: {app: grafana}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: grafana}}
+  template:
+    metadata: {labels: {app: grafana}}
+    spec:
+      serviceAccountName: grafana
+      containers:
+      - name: grafana
+        image: GRAFANA_IMAGE
+        ports: [{name: http, containerPort: 3000}]
+        env:
+        - {name: PROM_URL, value: "PROM_URL_VALUE"}
+        - name: PROM_TOKEN
+          valueFrom: {secretKeyRef: {name: grafana-prometheus-token, key: token}}
+        - name: GF_SECURITY_ADMIN_PASSWORD
+          valueFrom: {secretKeyRef: {name: grafana-admin, key: password}}
+        - {name: GF_PATHS_DATA, value: /var/lib/grafana}
+        - {name: GF_PATHS_LOGS, value: /var/lib/grafana/log}
+        # disconnected: no update checks, no plugin downloads, no news feed
+        - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+        - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+        - {name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false"}
+        - {name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}
+        - {name: GF_NEWS_NEWS_FEED_ENABLED, value: "false"}
+        - {name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH, value: /var/lib/grafana-dashboards/cilium/cilium-dashboard.json}
+        readinessProbe: {httpGet: {path: /api/health, port: 3000}, periodSeconds: 5}
+        resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+          runAsNonRoot: true
+          seccompProfile: {type: RuntimeDefault}
+        volumeMounts:
+        - {name: data, mountPath: /var/lib/grafana}
+        - {name: provisioning, mountPath: /etc/grafana/provisioning/datasources/datasources.yaml, subPath: datasources.yaml}
+        - {name: provisioning, mountPath: /etc/grafana/provisioning/dashboards/dashboards.yaml, subPath: dashboards.yaml}
+        - {name: dashboards, mountPath: /var/lib/grafana-dashboards/cilium}
+      volumes:
+      - {name: data, emptyDir: {}}
+      - {name: provisioning, configMap: {name: grafana-provisioning}}
+      - {name: dashboards, configMap: {name: cilium-dashboards}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: grafana, namespace: cilium-monitoring}
+spec:
+  selector: {app: grafana}
+  ports: [{name: http, port: 3000, targetPort: 3000}]
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata: {name: grafana, namespace: cilium-monitoring}
+spec:
+  to: {kind: Service, name: grafana}
+  port: {targetPort: http}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}

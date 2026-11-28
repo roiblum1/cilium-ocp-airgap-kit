@@ -1,0 +1,161 @@
+# ServiceMonitors for Cilium 1.20.5 on OpenShift, scraped by the platform Prometheus (openshift-monitoring).
+# GENERATED from the 1.20.5 chart — regenerate after changing cilium-values-ocp422.yaml:
+#   helm template cilium cilium-packages/cilium-1.20.5.tgz -n cilium --kube-version 1.35.0 \
+#     -f <rendered values> -f monitoring/openshift/servicemonitor-values.yaml \
+#     --show-only templates/cilium-agent/servicemonitor.yaml --show-only templates/cilium-operator/servicemonitor.yaml \
+#     --show-only templates/cilium-envoy/servicemonitor.yaml --show-only templates/hubble/servicemonitor.yaml
+# CLUSTER_NAME is replaced by monitoring/install.sh. Requires: namespace cilium labelled openshift.io/cluster-monitoring=true
+# (render-cilium-manifests.sh does that) and prometheus-rbac.yaml.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cilium-agent
+  namespace: cilium
+  labels:
+    app.kubernetes.io/part-of: cilium
+    app.kubernetes.io/name: cilium-agent
+    helm.sh/chart: cilium-1.20.5
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cilium-agent
+  namespaceSelector:
+    matchNames:
+    - cilium
+  endpoints:
+  - port: metrics
+    interval: "30s"
+    honorLabels: true
+    path: /metrics
+    relabelings:
+    - sourceLabels:
+      - __meta_kubernetes_pod_node_name
+      targetLabel: node
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_k8s_app
+      targetLabel: k8s_app
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_io_cilium_app
+      targetLabel: io_cilium_app
+    - replacement: CLUSTER_NAME
+      targetLabel: cluster
+  # If envoy DaemonSet is enabled, we'll create a separate service for it
+  # If it is not enabled, that means envoy runs inside cilium-agent and we'll monitor using same service
+  targetLabels:
+  - k8s-app
+
+
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cilium-operator
+  namespace: cilium
+  labels:
+    app.kubernetes.io/part-of: cilium
+    app.kubernetes.io/name: cilium-operator
+    helm.sh/chart: cilium-1.20.5
+spec:
+  selector:
+    matchLabels:
+      io.cilium/app: operator
+      name: cilium-operator
+  namespaceSelector:
+    matchNames:
+    - cilium
+  endpoints:
+  - port: metrics
+    interval: "30s"
+    honorLabels: true
+    path: /metrics
+    relabelings:
+    - sourceLabels:
+      - __meta_kubernetes_pod_node_name
+      targetLabel: node
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_k8s_app
+      targetLabel: k8s_app
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_io_cilium_app
+      targetLabel: io_cilium_app
+    - replacement: CLUSTER_NAME
+      targetLabel: cluster
+  targetLabels:
+  - io.cilium/app
+
+
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cilium-envoy
+  namespace: cilium
+  labels:
+    app.kubernetes.io/part-of: cilium
+    app.kubernetes.io/name: cilium-envoy
+    helm.sh/chart: cilium-1.20.5
+spec:
+  selector:
+    matchLabels:
+      k8s-app: cilium-envoy
+  namespaceSelector:
+    matchNames:
+    - cilium
+  endpoints:
+  - port: envoy-metrics
+    interval: "30s"
+    honorLabels: true
+    path: /metrics
+    relabelings:
+    - sourceLabels:
+      - __meta_kubernetes_pod_node_name
+      targetLabel: node
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_k8s_app
+      targetLabel: k8s_app
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_io_cilium_app
+      targetLabel: io_cilium_app
+    - replacement: CLUSTER_NAME
+      targetLabel: cluster
+  targetLabels:
+  - k8s-app
+
+
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: hubble
+  namespace: cilium
+  labels:
+    app.kubernetes.io/part-of: cilium
+    app.kubernetes.io/name: hubble
+    helm.sh/chart: cilium-1.20.5
+spec:
+  selector:
+    matchLabels:
+      k8s-app: hubble
+  namespaceSelector:
+    matchNames:
+    - cilium
+  endpoints:
+  - port: hubble-metrics
+    interval: "30s"
+    honorLabels: true
+    path: /metrics
+    scheme: http
+    relabelings:
+    - sourceLabels:
+      - __meta_kubernetes_pod_node_name
+      targetLabel: node
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_k8s_app
+      targetLabel: k8s_app
+    - sourceLabels:
+      - __meta_kubernetes_pod_label_io_cilium_app
+      targetLabel: io_cilium_app
+    - replacement: CLUSTER_NAME
+      targetLabel: cluster
+

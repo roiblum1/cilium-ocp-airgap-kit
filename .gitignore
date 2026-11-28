@@ -1,0 +1,5 @@
+# e2e runs
+e2e/results/
+e2e/config.env
+# kit downloads (binaries, chart)
+cilium-packages/

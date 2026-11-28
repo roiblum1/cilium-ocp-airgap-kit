@@ -1,0 +1,34 @@
+# Overlay on cilium-values-ocp422.yaml, used only to render servicemonitors.yaml (see monitoring/README.md).
+# The relabelings add the labels the bundled Grafana dashboards filter on; the chart's defaults only add `node`:
+#   k8s_app        agent dashboard   {k8s_app="cilium"}
+#   io_cilium_app  operator dashboard {io_cilium_app="operator"}
+#   cluster        Hubble dashboards' $cluster variable
+x-relabel: &relabel
+- {sourceLabels: [__meta_kubernetes_pod_node_name], targetLabel: node}
+- {sourceLabels: [__meta_kubernetes_pod_label_k8s_app], targetLabel: k8s_app}
+- {sourceLabels: [__meta_kubernetes_pod_label_io_cilium_app], targetLabel: io_cilium_app}
+- {targetLabel: cluster, replacement: CLUSTER_NAME}
+prometheus:
+  serviceMonitor:
+    enabled: true
+    trustCRDsExist: true
+    interval: 30s
+    relabelings: *relabel
+operator:
+  prometheus:
+    serviceMonitor:
+      enabled: true
+      interval: 30s
+      relabelings: *relabel
+envoy:
+  prometheus:
+    serviceMonitor:
+      enabled: true
+      interval: 30s
+      relabelings: *relabel
+hubble:
+  metrics:
+    serviceMonitor:
+      enabled: true
+      interval: 30s
+      relabelings: *relabel

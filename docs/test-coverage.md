@@ -163,7 +163,7 @@ Final regression of preflight → gateway after all fixes: **145 PASS, 0 FAIL**,
 | Suite | Result |
 |---|---|
 | preflight / health | all test images pass `restricted-v2`; ClusterOperators/multus checks PASS; P04 "no Cilium" FAIL is correct |
-| churn, sts, services | PASS except: S04 hit `kubectl wait --timeout=2s` on a high-latency API link (fixed: plain GET polling), C06 counted one >1 s reply as a failure (load probes now allow 2 s), V04 NodePort unreachable because the test client was outside the lab network |
+| churn, sts, services | First run: S04 hit `kubectl wait --timeout=2s` on a high-latency API link (fixed: plain GET polling), and C06 counted one >1 s reply as a failure (load probes now allow 2 s). **Re-run after the fixes: sts + churn 17/17 PASS.** V04 NodePort was unreachable only because the test client was outside the lab network |
 | netpol | all Kubernetes NetworkPolicy checks PASS, including egress DNS to OpenShift's DNS pods on 5353 |
 | routes | R01–R04 PASS (HTTP, edge TLS, roundrobin 3 % deviation, and the OpenShift allow-from-ingress policy, which works on OVN-K; with Cilium the same check is expected to WARN) |
 

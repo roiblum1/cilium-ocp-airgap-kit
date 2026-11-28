@@ -25,7 +25,7 @@ KUBE_VERSION=${KUBE_VERSION:-1.35.0}
 K=${KUBECTL:-$(command -v oc || command -v kubectl)}
 
 [[ -f $CHART ]] || { echo "chart not found: $CHART (run fetch-cilium-packages.sh on the connected side)"; exit 2; }
-[[ -x $HELM ]] || { echo "helm not found (PATH or $PKG/helm)"; exit 2; }
+[[ -x $HELM ]] || { echo "helm not found (PATH or $PKG/helm) — run ./cilium-packages/unpack.sh first"; exit 2; }
 if grep -q 'REGISTRY' "$VALUES"; then : "${REGISTRY:?set REGISTRY (mirror prefix holding cilium/*)}"; fi
 if grep -q 'API_INT_HOST' "$VALUES"; then : "${API_INT:?set API_INT (api-int.<cluster>.<baseDomain>)}"; fi
 

@@ -24,6 +24,7 @@ HELM=./helm
 
 # 2) Cilium Helm chart -> cilium-1.20.5.tgz
 "$HELM" pull oci://quay.io/cilium/charts/cilium --version "$CILIUM_VERSION"
+sha256sum "cilium-${CILIUM_VERSION}.tgz" > "cilium-${CILIUM_VERSION}.tgz.sha256sum"   # checked by unpack.sh
 # optional signature check (needs cosign):
 # cosign verify --certificate-identity-regexp='https://github.com/cilium/cilium/.*' \
 #   --certificate-oidc-issuer=https://token.actions.githubusercontent.com quay.io/cilium/charts/cilium:${CILIUM_VERSION}
@@ -47,4 +48,5 @@ if [[ -f ../cilium-values-ocp422.yaml ]]; then
 fi
 
 ls -l
-echo "Done. Copy $(pwd) to the disconnected bastion."
+echo "Done. These files are committed in the kit repo (cilium-packages/); commit the refreshed ones and carry the repo across."
+echo "On the bastion: ./cilium-packages/unpack.sh"

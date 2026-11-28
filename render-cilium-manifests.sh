@@ -23,6 +23,8 @@ KUBE_VERSION=${KUBE_VERSION:-1.35.0}   # Kubernetes level of OpenShift 4.22
 M="$INSTALL_DIR/manifests"
 
 [[ -d "$M" ]] || { echo "run 'openshift-install create manifests' first"; exit 1; }
+[[ -x "$HELM" ]] || { echo "$HELM not found — run ./cilium-packages/unpack.sh first"; exit 1; }
+[[ -f "$CHART" ]] || { echo "$CHART not found"; exit 1; }
 grep -q 'networkType: Cilium' "$M/cluster-network-02-config.yml" \
   || { echo "install-config.yaml must have networking.networkType: Cilium"; exit 1; }
 [[ -e "$M/cluster-network-03-config.yml" ]] \

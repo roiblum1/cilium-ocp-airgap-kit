@@ -3,7 +3,8 @@
 | File | Where | What |
 |---|---|---|
 | `imageset-cilium-1.20.5.yaml` | connected | oc-mirror v2: 21 images (chart + connectivity test + FRR) |
-| `fetch-cilium-packages.sh` | connected | Downloads the Helm chart tgz (OCI), cilium CLI v0.20.3, hubble CLI v1.20.4 and helm, and checks their sha256 |
+| `cilium-packages/` | bastion | **Committed in the repo:** Helm chart `cilium-1.20.5.tgz` plus the linux-amd64 release tarballs of helm v3.19.0, cilium CLI v0.20.3 and hubble CLI v1.20.4, each with its sha256. `./cilium-packages/unpack.sh` verifies them and unpacks the tools |
+| `fetch-cilium-packages.sh` | connected | Re-downloads the same packages into `cilium-packages/` (to refresh or bump versions) and checks their sha256 |
 | `cilium-values-ocp422.yaml` | bastion | One values set for all phases (OpenShift, KPR, L2 + BGP, Hubble, mirror) |
 | `render-cilium-manifests.sh` | bastion | Writes the CNO/kube-proxy override, the namespace and the rendered Cilium objects into `manifests/` |
 | `phase2-l2-lb-test.yaml` | cluster | IP pool + L2 policy + LoadBalancer Service, no BGP (VM workers) |
@@ -19,8 +20,8 @@ Open-source Cilium has no maintained OpenShift packaging past 1.15 (`isovalent/o
 ## Phase 1: mirror (connected side)
 ```bash
 oc mirror -c imageset-cilium-1.20.5.yaml file://cilium-mirror --v2
-./fetch-cilium-packages.sh            # -> ./cilium-packages/
-# carry cilium-mirror/ + cilium-packages/ + this kit across
+# carry cilium-mirror/ + this repo across (the non-image packages are already in cilium-packages/)
+./cilium-packages/unpack.sh           # on the bastion: verify sha256, unpack helm / cilium / hubble
 oc mirror -c imageset-cilium-1.20.5.yaml --from file://cilium-mirror docker://$REGISTRY --v2
 ```
 Also mirror the full OCP 4.22.20 release payload as usual. `oc adm node-image create` (phase 3) needs nothing outside it.

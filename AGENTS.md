@@ -30,7 +30,7 @@ Your job is to **verify the cluster end to end with `e2e/run.sh` and give the hu
 oc whoami && oc auth can-i '*' '*' -A          # must print "yes" (cluster-admin)
 bash --version | head -1                         # >= 4.4 (RHEL 9: 5.1)
 python3 --version; curl --version | head -1; openssl version
-ls ./cilium-packages/            # from fetch-cilium-packages.sh: cilium CLI, helm, chart (optional for most suites)
+./cilium-packages/unpack.sh      # verifies sha256 and unpacks helm, cilium CLI, hubble (committed in the repo)
 ```
 If they live elsewhere: `export PKG=/path/to/cilium-packages`, or point at the binary with `export CILIUM_CLI=/path/to/cilium`.
 

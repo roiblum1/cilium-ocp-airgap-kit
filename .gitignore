@@ -1,9 +1,9 @@
 # e2e runs
 e2e/results/
 e2e/config.env
-# tools unpacked from the committed tarballs by cilium-packages/unpack.sh
-cilium-packages/helm
-cilium-packages/cilium
-cilium-packages/hubble
-cilium-packages/linux-amd64/
-cilium-packages/rendered-images.txt
+# tools unpacked from the committed tarballs by packages/unpack.sh
+packages/helm
+packages/cilium
+packages/hubble
+packages/linux-amd64/
+packages/rendered-images.txt

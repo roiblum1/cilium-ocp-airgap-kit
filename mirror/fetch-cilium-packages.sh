@@ -4,15 +4,18 @@
 #   - cilium CLI v0.20.3  (status, connectivity test, bgp peers)
 #   - hubble CLI v1.20.4
 #   - helm v3 (to render the chart on the bastion)
-# Then carry ./cilium-packages/ across the gap together with the oc-mirror archive.
+# Writes into <repo>/packages/ (committed in the repo): commit the refreshed files and carry the repo
+# across together with the oc-mirror archive.
 set -euo pipefail
 
 CILIUM_VERSION=1.20.5
 CILIUM_CLI_VERSION=v0.20.3
 HUBBLE_VERSION=v1.20.4
 HELM_VERSION=${HELM_VERSION:-v3.19.0}   # any helm >= 3.8 with OCI support works
-ARCH=amd64
-OUT=./cilium-packages
+ARCH=${ARCH:-amd64}                 # the bastion; override only to test elsewhere
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+VALUES=$REPO/deploy/cilium-values-ocp422.yaml
+OUT=${OUT:-$REPO/packages}
 mkdir -p "$OUT" && cd "$OUT"
 
 # 1) Helm (needed for steps 2 and 5)
@@ -41,12 +44,12 @@ sha256sum -c "hubble-linux-${ARCH}.tar.gz.sha256sum"
 
 # 5) Print every image the chart renders with OUR values, then compare it with the imageset
 #    (REGISTRY placeholder left as-is, so the upstream paths are easy to read).
-if [[ -f ../cilium-values-ocp422.yaml ]]; then
+if [[ -f $VALUES ]]; then
   "$HELM" template cilium "./cilium-${CILIUM_VERSION}.tgz" --namespace cilium --kube-version 1.35.0 \
-    -f ../cilium-values-ocp422.yaml | grep -hE '^[[:space:]]*(- )?image:' | sed 's/.*image: *//; s/"//g' | sort -u \
+    -f "$VALUES" | grep -hE '^[[:space:]]*(- )?image:' | sed 's/.*image: *//; s/"//g' | sort -u \
     | tee rendered-images.txt
 fi
 
 ls -l
-echo "Done. These files are committed in the kit repo (cilium-packages/); commit the refreshed ones and carry the repo across."
-echo "On the bastion: ./cilium-packages/unpack.sh"
+echo "Done. These files are committed in the kit repo (packages/); commit the refreshed ones and carry the repo across."
+echo "On the bastion: ./packages/unpack.sh"

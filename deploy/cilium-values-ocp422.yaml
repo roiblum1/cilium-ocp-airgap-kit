@@ -3,7 +3,7 @@
 # BGP is enabled from day 0 but does nothing until a CiliumBGPClusterConfig selects nodes.
 # Leave it in place; don't toggle it per phase.
 #
-# Placeholders (render-cilium-manifests.sh replaces them):
+# Placeholders (deploy/render-cilium-manifests.sh replaces them):
 #   REGISTRY      mirror prefix that holds cilium/* (e.g. registry.lab.local:8443/mirror)
 #   API_INT_HOST  api-int.<cluster>.<baseDomain>
 # Must match install-config: clusterNetwork 10.128.0.0/14, hostPrefix 23 (change both places together).

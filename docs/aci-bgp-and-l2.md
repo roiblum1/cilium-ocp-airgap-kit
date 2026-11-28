@@ -13,7 +13,7 @@ Items marked **[verify]** depend on the APIC release. Check them against the con
 
 | | Cilium 1.20 behaviour (this kit) |
 |---|---|
-| Who peers | Only nodes labelled for BGP (`e2e.cilium.io/bgp=true` in the e2e suite, `lab.cilium.io/lb=bgp` in `phase3-bgp-lb-test.yaml`). |
+| Who peers | Only nodes labelled for BGP (`e2e.cilium.io/bgp=true` in the e2e suite, `lab.cilium.io/lb=bgp` in `examples/phase3-bgp-lb-test.yaml`). |
 | Session | eBGP, IPv4 unicast, TCP/179. **Cilium only dials out and never listens**, so the leaf must accept the connection. The source address is the node IP on the interface toward the peer. TTL is 1, so no multihop is needed when the peer is the directly connected SVI. |
 | ASNs | The node uses `BGP_LOCAL_ASN` (default 65010) and the leaves use `peerASN` from `BGP_PEERS`. All bare-metal nodes share one ASN. |
 | Advertised | Only LoadBalancer VIPs, as `/32` with next hop = node IP. **No pod CIDRs** (VXLAN tunnel mode). Cilium does not install any routes it receives. |
@@ -169,4 +169,4 @@ Set `BGP_PEER_SHOW` in `e2e/config.env` to a command that prints the leaf's view
 | Some connections reset when a node leaves | Expected. ACI has no resilient ECMP hashing, so flows hashed to the withdrawn next hop are rehashed to another node that has no state for them (Cisco ACI Kubernetes design guide, "Additional notes"). |
 | VIP unreachable right after an L2 failover | GARP detection off, ARP flooding off, or rogue endpoint control quarantined the IP. |
 
-Sources: [Cisco ACI Kubernetes design white paper (Calico/Kube-router/Cilium)](https://www.cisco.com/c/en/us/solutions/collateral/data-center-virtualization/application-centric-infrastructure/white-paper-c11-743182.html) · Cilium 1.20.5 docs in this repo: `docs/cilium-1.20.5/network/bgp-control-plane/`, `network/l2-announcements.rst`, `network/lb-ipam.rst`.
+Sources: [Cisco ACI Kubernetes design white paper (Calico/Kube-router/Cilium)](https://www.cisco.com/c/en/us/solutions/collateral/data-center-virtualization/application-centric-infrastructure/white-paper-c11-743182.html) · Cilium 1.20.5 docs in this repo: `docs/upstream/cilium-1.20.5/network/bgp-control-plane/`, `network/l2-announcements.rst`, `network/lb-ipam.rst`.

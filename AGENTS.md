@@ -13,7 +13,7 @@ Your job is to **verify the cluster end to end with `e2e/run.sh` and give the hu
 
    `./e2e/run.sh teardown` removes all of it.
 2. **Stop and ask a human before you:**
-   - change Cilium's configuration (`cilium-config`, Helm values, `e2e/tools/day2-apply-cilium.sh --apply`)
+   - change Cilium's configuration (`cilium-config`, Helm values, `deploy/day2-apply-cilium.sh --apply`)
    - run `monitoring/install.sh` (ServiceMonitors, Grafana, a ClusterRoleBinding)
    - change CNO / `network.operator` / `network.config`
    - edit or delete anything you did not create
@@ -30,9 +30,9 @@ Your job is to **verify the cluster end to end with `e2e/run.sh` and give the hu
 oc whoami && oc auth can-i '*' '*' -A          # must print "yes" (cluster-admin)
 bash --version | head -1                         # >= 4.4 (RHEL 9: 5.1)
 python3 --version; curl --version | head -1; openssl version
-./cilium-packages/unpack.sh      # verifies sha256 and unpacks helm, cilium CLI, hubble (committed in the repo)
+./packages/unpack.sh      # verifies sha256 and unpacks helm, cilium CLI, hubble (committed in the repo)
 ```
-If they live elsewhere: `export PKG=/path/to/cilium-packages`, or point at the binary with `export CILIUM_CLI=/path/to/cilium`.
+If they live elsewhere: `export PKG=/path/to/packages`, or point at the binary with `export CILIUM_CLI=/path/to/cilium`.
 
 ## 1. Configure
 
@@ -142,11 +142,14 @@ Needs a human: <ACI items, config values, approvals>
 | `e2e/run.sh` | runner (list, suites, all, report, teardown) |
 | `e2e/config.env.example` | every setting, with defaults and ASK markers |
 | `e2e/suites/NN-*.sh` | one file per suite; IDs (C01, N06, …) match the report |
-| `docs/test-coverage.md` | what is tested, pass criteria, where it was validated, what is not covered |
-| `docs/e2e-checks.md` | catalog of every check ID (regenerate with `python3 e2e/tools/gen-catalog.py > docs/e2e-checks.md`) |
-| `monitoring/` | official Cilium/Hubble Grafana dashboards, ServiceMonitors for OpenShift monitoring, Grafana installer (**human approval required**) |
 | `e2e/lib/` | shared bash (`common.sh`, `lb.sh`) and the stats/report helper (`helpers.py`) |
 | `e2e/tools/collect-debug.sh` | read-only debug bundle |
-| `e2e/tools/day2-apply-cilium.sh` | re-render + apply Cilium on a running cluster (**human approval required**) |
+| `packages/` | Helm chart + helm / cilium / hubble CLIs; run `./packages/unpack.sh` once |
+| `deploy/` | values, day-0 render, `day2-apply-cilium.sh` (**human approval required** for `--apply`) |
+| `monitoring/` | official Cilium/Hubble Grafana dashboards, ServiceMonitors, Grafana installer (**human approval required**) |
+| `examples/` | hand-run L2 / BGP LoadBalancer manifests (the suites create their own objects; don't apply these during a run) |
+| `mirror/` | connected-side files (imageset, package fetcher); nothing to run on the bastion |
+| `docs/test-coverage.md` | what is tested, pass criteria, where it was validated, what is not covered |
+| `docs/e2e-checks.md` | catalog of every check ID (regenerate with `python3 e2e/tools/gen-catalog.py > docs/e2e-checks.md`) |
 | `docs/aci-bgp-and-l2.md` | what the network team configures in ACI for BGP and L2 VIPs |
-| `docs/cilium-1.20.5/` | offline Cilium documentation (source `.rst`) |
+| `docs/upstream/cilium-1.20.5/` | offline Cilium documentation (source `.rst`) |

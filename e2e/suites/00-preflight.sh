@@ -13,7 +13,7 @@ suite_main() {
   pass P01 "kube client" "$K ($("$K" version --client 2>/dev/null | head -1))"
   command -v openssl >/dev/null && pass P01 "tool openssl present" || warn P01 "tool openssl present" "TLS Ingress/Gateway tests will be skipped"
   if [[ -n $CILIUM_CLI ]]; then pass P01 "cilium CLI" "$CILIUM_CLI ($("$CILIUM_CLI" version --client 2>/dev/null | head -1))"
-  elif [[ -f $PKG/cilium-linux-amd64.tar.gz ]]; then warn P01 "cilium CLI" "bundled but not unpacked — run ./cilium-packages/unpack.sh"
+  elif [[ -f $PKG/cilium-linux-amd64.tar.gz ]]; then warn P01 "cilium CLI" "bundled but not unpacked — run ./packages/unpack.sh"
   else warn P01 "cilium CLI" "not in PATH or $PKG — connectivity test/perf will be skipped"; fi
   [[ -n $HUBBLE_CLI ]] && info P01 "hubble CLI" "$HUBBLE_CLI" || info P01 "hubble CLI" "not found (suites use the hubble binary inside the agent pods instead)"
 

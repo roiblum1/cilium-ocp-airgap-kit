@@ -34,8 +34,8 @@ load_config() {
   if [[ -z ${KUBECTL:-} ]]; then KUBECTL=$(command -v oc || command -v kubectl || true); fi
   [[ -n $KUBECTL ]] || die "neither oc nor kubectl found in PATH"
   K=$KUBECTL
-  # cilium / hubble / helm CLIs: PATH first, then the kit's ./cilium-packages
-  PKG=${PKG:-$REPO_DIR/cilium-packages}
+  # cilium / hubble / helm CLIs: PATH first, then the kit's packages/ (after packages/unpack.sh)
+  PKG=${PKG:-$REPO_DIR/packages}
   CILIUM_CLI=${CILIUM_CLI:-$(command -v cilium || { [[ -x $PKG/cilium ]] && echo "$PKG/cilium"; } || true)}
   HUBBLE_CLI=${HUBBLE_CLI:-$(command -v hubble || { [[ -x $PKG/hubble ]] && echo "$PKG/hubble"; } || true)}
   export K KUBECTL CILIUM_CLI HUBBLE_CLI PKG

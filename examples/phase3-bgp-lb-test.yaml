@@ -1,7 +1,7 @@
 # Phase 3 — bare-metal workers (added with `oc adm node-image create`) advertise LoadBalancer IPs over BGP
 #
 #   oc label node <bm-1> <bm-2> ... lab.cilium.io/lb=bgp
-#   sed 's#REGISTRY#registry.lab.local:8443/mirror#' phase3-bgp-lb-test.yaml | oc apply -f -   # after phase 2 (reuses lb-test/echo)
+#   sed 's#REGISTRY#registry.lab.local:8443/mirror#' examples/phase3-bgp-lb-test.yaml | oc apply -f -   # after phase 2 (reuses lb-test/echo)
 #   cilium bgp peers -n cilium                  # session Established per bare-metal node
 #   cilium bgp routes advertised ipv4 unicast -n cilium
 #   oc -n lb-test get svc echo-bgp              # EXTERNAL-IP from lab-bgp-pool

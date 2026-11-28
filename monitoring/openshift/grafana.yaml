@@ -1,6 +1,6 @@
 # Grafana for the Cilium dashboards, reading OpenShift monitoring through Thanos Querier.
 # Applied by monitoring/install.sh, which fills GRAFANA_IMAGE / PROM_URL and creates the dashboards ConfigMap
-# and the admin password Secret. Needs the image mirrored (see imageset-cilium-1.20.5.yaml, "monitoring").
+# and the admin password Secret. Needs the image mirrored (see mirror/imageset-cilium-1.20.5.yaml, "monitoring").
 apiVersion: v1
 kind: Namespace
 metadata:

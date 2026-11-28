@@ -9,21 +9,22 @@
 #
 # Usage:
 #   REGISTRY=registry.lab.local:8443/mirror API_INT=api-int.lab.example.com \
-#     ./render-cilium-manifests.sh ./install-dir
+#     ./deploy/render-cilium-manifests.sh ~/ocp-install      # the openshift-install --dir
 set -euo pipefail
 
 INSTALL_DIR=${1:?usage: $0 <install-dir>}
 REGISTRY=${REGISTRY:?set REGISTRY (mirror prefix holding cilium/*)}
 API_INT=${API_INT:?set API_INT (api-int.<cluster>.<baseDomain>)}
-PKG=${PKG:-./cilium-packages}
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+PKG=${PKG:-$REPO/packages}
 CHART=${CHART:-$PKG/cilium-1.20.5.tgz}
 HELM=${HELM:-$PKG/helm}
-VALUES=${VALUES:-./cilium-values-ocp422.yaml}
+VALUES=${VALUES:-$REPO/deploy/cilium-values-ocp422.yaml}
 KUBE_VERSION=${KUBE_VERSION:-1.35.0}   # Kubernetes level of OpenShift 4.22
 M="$INSTALL_DIR/manifests"
 
 [[ -d "$M" ]] || { echo "run 'openshift-install create manifests' first"; exit 1; }
-[[ -x "$HELM" ]] || { echo "$HELM not found — run ./cilium-packages/unpack.sh first"; exit 1; }
+[[ -x "$HELM" ]] || { echo "$HELM not found — run ./packages/unpack.sh first"; exit 1; }
 [[ -f "$CHART" ]] || { echo "$CHART not found"; exit 1; }
 grep -q 'networkType: Cilium' "$M/cluster-network-02-config.yml" \
   || { echo "install-config.yaml must have networking.networkType: Cilium"; exit 1; }

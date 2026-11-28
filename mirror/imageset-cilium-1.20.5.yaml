@@ -5,8 +5,8 @@
 # The OpenShift 4.22.20 release payload is NOT in this file — you mirror it as usual
 # (node-image create only needs images from that payload).
 #
-#   connected:     oc mirror -c imageset-cilium-1.20.5.yaml file://cilium-mirror --v2
-#   disconnected:  oc mirror -c imageset-cilium-1.20.5.yaml --from file://cilium-mirror docker://<REGISTRY> --v2
+#   connected:     oc mirror -c mirror/imageset-cilium-1.20.5.yaml file://cilium-mirror --v2
+#   disconnected:  oc mirror -c mirror/imageset-cilium-1.20.5.yaml --from file://cilium-mirror docker://<REGISTRY> --v2
 #
 # Images land at <REGISTRY>/cilium/..., <REGISTRY>/frrouting/frr, etc. (upstream path kept).
 # The values file points every chart image at <REGISTRY>, so no ITMS/IDMS is needed for Cilium.

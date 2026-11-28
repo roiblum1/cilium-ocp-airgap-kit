@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Verify the bundled packages and unpack the linux-amd64 tools next to this script.
-# Run once on the disconnected bastion after copying the repo:  ./cilium-packages/unpack.sh
+# Run once on the disconnected bastion after copying the repo:  ./packages/unpack.sh
 #
-#   cilium-1.20.5.tgz                 Cilium Helm chart (render-cilium-manifests.sh, e2e/tools/day2-apply-cilium.sh)
+#   cilium-1.20.5.tgz                 Cilium Helm chart (deploy/render-cilium-manifests.sh, deploy/day2-apply-cilium.sh)
 #   helm-v3.19.0-linux-amd64.tar.gz   -> ./helm     renders the chart
 #   cilium-linux-amd64.tar.gz         -> ./cilium   cilium-cli v0.20.3: connectivity test, perf, sysdump
 #   hubble-linux-amd64.tar.gz         -> ./hubble   hubble CLI v1.20.4 (optional)
 #
-# Refresh them on the connected side with ../fetch-cilium-packages.sh (same file names).
+# Refresh them on the connected side with mirror/fetch-cilium-packages.sh (same file names).
 set -euo pipefail
 cd "$(dirname "$0")"
 for f in *.sha256sum; do sha256sum -c "$f"; done

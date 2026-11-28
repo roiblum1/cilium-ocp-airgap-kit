@@ -8,7 +8,7 @@
 The full list of check IDs is in [`e2e-checks.md`](e2e-checks.md). How to run it is in [`../AGENTS.md`](../AGENTS.md).
 
 **Ground rules every suite follows**
-- Only the images from `imageset-cilium-1.20.5.yaml`: echo server (HTTP 8080 / gRPC 7070 / TCP 9090; it reports pod name, client IP, URL and headers), alpine-curl, busybox, network-perf.
+- Only the images from `mirror/imageset-cilium-1.20.5.yaml`: echo server (HTTP 8080 / gRPC 7070 / TCP 9090; it reports pod name, client IP, URL and headers), alpine-curl, busybox, network-perf.
 - Pods pass OpenShift `restricted-v2` and upstream "restricted" PSA. The exceptions are the host-network client and the connectivity/perf namespaces, which get explicit SCC bindings.
 - A check that cannot run its setup reports **FAIL** ("test setup broken, result unknown"), never PASS.
 - Balancing checks open a **new TCP connection per request** (one `curl` each), so they measure Cilium's per-connection backend selection.
@@ -140,7 +140,7 @@ On OpenShift 4.22, `G00` is **SKIP by design**: Cilium's Gateway API controller 
 
 The suite was developed and run against two environments before handover. The "bastion" was a RHEL UBI9 container (bash 5.1, Python 3.9, curl 7.76) so it matched the real bastion.
 
-**A. minikube, Cilium 1.20.5.** 3 nodes, Kubernetes 1.37, no kube-proxy, rendered with the same feature set as `cilium-values-ocp422.yaml`. The client sat on the node segment, like the bastion on the VM network. A BGP peer was simulated with FRR 10.7.1: dynamic neighbors, `maximum-paths 8`, L4 ECMP hash, and the client routed through it.
+**A. minikube, Cilium 1.20.5.** 3 nodes, Kubernetes 1.37, no kube-proxy, rendered with the same feature set as `deploy/cilium-values-ocp422.yaml`. The client sat on the node segment, like the bastion on the VM network. A BGP peer was simulated with FRR 10.7.1: dynamic neighbors, `maximum-paths 8`, L4 ECMP hash, and the client routed through it.
 
 | Suite | Result | Notable numbers |
 |---|---|---|

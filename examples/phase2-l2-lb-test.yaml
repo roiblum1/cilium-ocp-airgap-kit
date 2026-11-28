@@ -1,7 +1,7 @@
 # Phase 2 — LoadBalancer Service with no BGP (L2 announcements / ARP) on the VM workers
 #
 #   oc label node <vm-worker-1> <vm-worker-2> ... lab.cilium.io/lb=l2
-#   sed 's#REGISTRY#registry.lab.local:8443/mirror#' phase2-l2-lb-test.yaml | oc apply -f -
+#   sed 's#REGISTRY#registry.lab.local:8443/mirror#' examples/phase2-l2-lb-test.yaml | oc apply -f -
 #   oc -n lb-test get svc echo-l2 -w            # EXTERNAL-IP comes from lab-l2-pool
 #   oc -n cilium get leases | grep l2announce  # which node answers ARP for the VIP
 #   curl http://<EXTERNAL-IP>/                 # from a host on the same L2 segment and from a routed host

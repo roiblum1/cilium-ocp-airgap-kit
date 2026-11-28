@@ -2,8 +2,8 @@
 # Day-2: re-render the Cilium chart with the kit's values and apply it to a RUNNING cluster.
 # Use it to switch on features after install (e.g. ingressController) or to roll a values change.
 #
-#   REGISTRY=registry.lab.local:8443/mirror API_INT=api-int.lab.example.com ./e2e/tools/day2-apply-cilium.sh --diff
-#   REGISTRY=... API_INT=... ./e2e/tools/day2-apply-cilium.sh --apply
+#   REGISTRY=registry.lab.local:8443/mirror API_INT=api-int.lab.example.com ./deploy/day2-apply-cilium.sh --diff
+#   REGISTRY=... API_INT=... ./deploy/day2-apply-cilium.sh --apply
 #
 # --diff   (default) show what would change (oc diff), touch nothing
 # --apply  server-side apply, then restart operator, envoy and agents one DaemonSet at a time
@@ -15,17 +15,17 @@
 set -euo pipefail
 
 MODE=${1:---diff}
-REPO=$(cd "$(dirname "$0")/../.." && pwd)
-PKG=${PKG:-$REPO/cilium-packages}
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+PKG=${PKG:-$REPO/packages}
 CHART=${CHART:-$PKG/cilium-1.20.5.tgz}
 HELM=${HELM:-$(command -v helm || echo "$PKG/helm")}
-VALUES=${VALUES:-$REPO/cilium-values-ocp422.yaml}
+VALUES=${VALUES:-$REPO/deploy/cilium-values-ocp422.yaml}
 CILIUM_NS=${CILIUM_NS:-cilium}
 KUBE_VERSION=${KUBE_VERSION:-1.35.0}
 K=${KUBECTL:-$(command -v oc || command -v kubectl)}
 
-[[ -f $CHART ]] || { echo "chart not found: $CHART (run fetch-cilium-packages.sh on the connected side)"; exit 2; }
-[[ -x $HELM ]] || { echo "helm not found (PATH or $PKG/helm) — run ./cilium-packages/unpack.sh first"; exit 2; }
+[[ -f $CHART ]] || { echo "chart not found: $CHART (packages/ is part of the repo; refresh with mirror/fetch-cilium-packages.sh)"; exit 2; }
+[[ -x $HELM ]] || { echo "helm not found (PATH or $PKG/helm) — run ./packages/unpack.sh first"; exit 2; }
 if grep -q 'REGISTRY' "$VALUES"; then : "${REGISTRY:?set REGISTRY (mirror prefix holding cilium/*)}"; fi
 if grep -q 'API_INT_HOST' "$VALUES"; then : "${API_INT:?set API_INT (api-int.<cluster>.<baseDomain>)}"; fi
 

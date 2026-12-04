@@ -4,6 +4,15 @@ Install open-source Cilium as the CNI of a disconnected OpenShift 4.22 cluster (
 
 Open-source Cilium has no maintained OpenShift packaging past 1.15 (`isovalent/olm-for-cilium` stops at 1.15.1). This kit renders the upstream chart as day-0 manifests, the way that OLM package did. Neither Red Hat nor Isovalent supports this setup.
 
+## Branches
+
+| Branch | Cilium | Use it when |
+|---|---|---|
+| `open-source` (same as `main`) | open-source Cilium 1.20.5, rendered from the upstream Helm chart | no subscription; community support only |
+| `isovalent` | Isovalent Networking for Kubernetes 1.19.11-cee.1 (enterprise Cilium, Red Hat certified, installed by Isovalent's `clife` operator) | you have an Isovalent subscription |
+
+Both branches share the E2E suite, the monitoring setup and the ACI guide. `git checkout isovalent` switches the whole kit.
+
 ## Repository layout
 
 ```

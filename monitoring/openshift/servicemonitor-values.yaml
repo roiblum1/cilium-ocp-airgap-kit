@@ -1,4 +1,5 @@
-# Overlay on deploy/cilium-values-ocp422.yaml, used only to render servicemonitors.yaml (see monitoring/README.md).
+# Overlay on the open-source branch's deploy/cilium-values-ocp422.yaml, used only to render servicemonitors.yaml
+# (see monitoring/README.md; the enterprise chart renders the same ServiceMonitors).
 # The relabelings add the labels the bundled Grafana dashboards filter on; the chart's defaults only add `node`:
 #   k8s_app        agent dashboard   {k8s_app="cilium"}
 #   io_cilium_app  operator dashboard {io_cilium_app="operator"}

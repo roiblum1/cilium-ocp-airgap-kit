@@ -8,8 +8,8 @@
 #
 # Env: REGISTRY (mirror prefix; Grafana image = $REGISTRY/grafana/grafana:13.3.1), GRAFANA_IMAGE (override),
 #      PROM_URL (default Thanos Querier), CLUSTER_NAME (default: infrastructure name), CILIUM_NS (default cilium).
-# Prerequisite: metrics enabled in Cilium (deploy/cilium-values-ocp422.yaml does it; on a running cluster use
-#      deploy/day2-apply-cilium.sh). This changes the cluster: agents run it only after a human approved.
+# Prerequisite: metrics enabled in Cilium (deploy/ciliumconfig-ocp422.yaml does it; on a running cluster use
+#      deploy/day2-apply-ciliumconfig.sh). This changes the cluster: agents run it only after a human approved.
 set -euo pipefail
 cd "$(dirname "$0")"
 K=${KUBECTL:-$(command -v oc || command -v kubectl)}

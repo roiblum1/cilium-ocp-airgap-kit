@@ -16,7 +16,7 @@ suite_main() {
 
   step "M01 metrics enabled in cilium-config"
   local on=0
-  [[ -n ${CFG_prometheus_serve_addr:-} ]] && { pass M01 "agent metrics" "prometheus-serve-addr=$CFG_prometheus_serve_addr"; on=1; } || fail M01 "agent metrics" "prometheus.enabled=false — dashboards will be empty (deploy/cilium-values-ocp422.yaml enables it; day 2: deploy/day2-apply-cilium.sh)"
+  [[ -n ${CFG_prometheus_serve_addr:-} ]] && { pass M01 "agent metrics" "prometheus-serve-addr=$CFG_prometheus_serve_addr"; on=1; } || fail M01 "agent metrics" "prometheus.enabled=false — dashboards will be empty (deploy/ciliumconfig-ocp422.yaml enables it; day 2: deploy/day2-apply-ciliumconfig.sh)"
   [[ -n ${CFG_operator_prometheus_serve_addr:-} ]] && pass M01 "operator metrics" "$CFG_operator_prometheus_serve_addr" || fail M01 "operator metrics" "operator.prometheus.enabled=false"
   [[ -n ${CFG_hubble_metrics_server:-} ]] && pass M01 "hubble metrics" "${CFG_hubble_metrics:-}" || fail M01 "hubble metrics" "hubble.metrics.enabled is empty"
   (( on )) || return

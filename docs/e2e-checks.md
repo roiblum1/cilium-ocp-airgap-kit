@@ -21,6 +21,9 @@ IDs match `results.tsv` / `report.md`. `$VAR` in a title is filled in at run tim
 | P04 | Cilium DaemonSet in namespace $CILIUM_NS |
 | P05 | features |
 | P05 | kube-proxy replacement enabled |
+| P10 | distribution |
+| P10 | Isovalent operator (clife) ready |
+| P10 | CiliumConfig |
 | P06 | Gateway API CRDs |
 | P06 | Gateway API CRDs are owned by the OpenShift Ingress Operator |
 | P06 | GatewayClasses |

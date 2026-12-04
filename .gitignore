@@ -2,8 +2,11 @@
 e2e/results/
 e2e/config.env
 # tools unpacked from the committed tarballs by packages/unpack.sh
-packages/helm
 packages/cilium
 packages/hubble
 packages/linux-amd64/
-packages/rendered-images.txt
+# Isovalent subscription content (customer-only; this repository is public)
+packages/isovalent/*
+!packages/isovalent/README.md
+# offline HTML docs built by docs/build-offline-html.sh (large; carry the tarball instead)
+docs/upstream/*-html/

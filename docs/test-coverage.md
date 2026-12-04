@@ -1,6 +1,6 @@
 # What the E2E suite tests
 
-`e2e/run.sh` verifies open-source **Cilium 1.20.5 as the CNI of OpenShift 4.22** (UPI, disconnected), from node health to north-south L7. This page covers:
+`e2e/run.sh` verifies **Isovalent Networking for Kubernetes 1.19 (enterprise Cilium) as the CNI of OpenShift 4.22** (UPI, disconnected), from node health to north-south L7. The suite is the same on both branches; it reads what the cluster runs and adapts (enterprise is open-source Cilium plus enterprise features, with the same CRDs, labels and metrics Services). This page covers:
 - what each suite checks and how it decides PASS/FAIL
 - where the suite itself was validated
 - what is **not** covered
@@ -8,7 +8,7 @@
 The full list of check IDs is in [`e2e-checks.md`](e2e-checks.md). How to run it is in [`../AGENTS.md`](../AGENTS.md).
 
 **Ground rules every suite follows**
-- Only the images from `mirror/imageset-cilium-1.20.5.yaml`: echo server (HTTP 8080 / gRPC 7070 / TCP 9090; it reports pod name, client IP, URL and headers), alpine-curl, busybox, network-perf.
+- Only the images from `mirror/imageset-isovalent-1.19.11.yaml`: echo server (HTTP 8080 / gRPC 7070 / TCP 9090; it reports pod name, client IP, URL and headers), alpine-curl, busybox, network-perf.
 - Pods pass OpenShift `restricted-v2` and upstream "restricted" PSA. The exceptions are the host-network client and the connectivity/perf namespaces, which get explicit SCC bindings.
 - A check that cannot run its setup reports **FAIL** ("test setup broken, result unknown"), never PASS.
 - Balancing checks open a **new TCP connection per request** (one `curl` each), so they measure Cilium's per-connection backend selection.
@@ -138,9 +138,9 @@ On OpenShift 4.22, `G00` is **SKIP by design**: Cilium's Gateway API controller 
 
 ## Where the suite was validated
 
-The suite was developed and run against two environments before handover. The "bastion" was a RHEL UBI9 container (bash 5.1, Python 3.9, curl 7.76) so it matched the real bastion.
+The suite was developed and run against two environments before handover, both on the **`open-source` branch (Cilium 1.20.5)**. The "bastion" was a RHEL UBI9 container (bash 5.1, Python 3.9, curl 7.76) so it matched the real bastion. **No run used Isovalent images yet**; what was checked for this branch is listed in section C.
 
-**A. minikube, Cilium 1.20.5.** 3 nodes, Kubernetes 1.37, no kube-proxy, rendered with the same feature set as `deploy/cilium-values-ocp422.yaml`. The client sat on the node segment, like the bastion on the VM network. A BGP peer was simulated with FRR 10.7.1: dynamic neighbors, `maximum-paths 8`, L4 ECMP hash, and the client routed through it.
+**A. minikube, Cilium 1.20.5.** 3 nodes, Kubernetes 1.37, no kube-proxy, rendered with the same feature set as the open-source branch's `deploy/cilium-values-ocp422.yaml` (the settings `deploy/ciliumconfig-ocp422.yaml` carries over). The client sat on the node segment, like the bastion on the VM network. A BGP peer was simulated with FRR 10.7.1: dynamic neighbors, `maximum-paths 8`, L4 ECMP hash, and the client routed through it.
 
 | Suite | Result | Notable numbers |
 |---|---|---|
@@ -167,7 +167,19 @@ Final regression of preflight → gateway after all fixes: **145 PASS, 0 FAIL**,
 | netpol | all Kubernetes NetworkPolicy checks PASS, including egress DNS to OpenShift's DNS pods on 5353 |
 | routes | R01–R04 PASS (HTTP, edge TLS, roundrobin 3 % deviation, and the OpenShift allow-from-ingress policy, which works on OVN-K; with Cilium the same check is expected to WARN) |
 
+**C. Isovalent branch (2026-12-04).** Without a subscription bundle, only the parts that don't need one:
+
+| What | How | Result |
+|---|---|---|
+| `deploy/render-isovalent-manifests.sh` | 9 cases in a UBI9 container against a stand-in bundle shaped like Isovalent's (namespace, CRD, `clife-controller-manager` Deployment pinned by digest, sample CiliumConfig) | refuses: gates not approved, no digest mirror, a repo without a mirror, a tag-only image, CiliumConfig name mismatch, wrong networkType, a second run; renders with registry-level or per-repository mirrors and fills `k8sServiceHost` |
+| `deploy/ciliumconfig.py` gate check | approved inline / as a block list / one missing, `strict: false`, `minimumMaturity: Limited` | matches the chart's `enterprise_features_validate.yaml` rules |
+| `deploy/inspect-clife-image.sh` | against the public operator image `quay.io/isovalent/clife:v1.19.3-pre.1` | reads chart 1.19.3-pre.1, 18 default images, 36 gated features; the gate check uses the extracted levels |
+| imageset | Red Hat certified catalog API (`clife.v1.19.11-cee.1` relatedImages), `skopeo list-tags` | operator package and image digests are real |
+| **Gateway API on 1.19 with OpenShift 4.22's CRDs** | minikube (Kubernetes 1.37, no kube-proxy), open-source Cilium **1.19.11** (commit `0ea77482`, the base of Isovalent 1.19), Gateway API **v1.4.1 standard** CRDs only (what 4.22 installs), `gatewayAPI.enabled` | operator accepted the CRDs (no "Required GatewayAPI resources are not found"); GatewayClass `cilium` Accepted; Gateway Programmed with an LB-IPAM address; HTTPRoute Accepted/ResolvedRefs; **20/20 HTTP 200**, backend split **10/10**, RequestHeaderModifier applied, unmatched path 404. Not run: Isovalent's build, OpenShift's CRD annotations/admission policy (they don't change the schema) |
+| dashboards / monitoring | enterprise chart vs open-source chart | same metrics Services and ServiceMonitor names; dashboards taken from the 1.19 chart (1.19 uses `outcome="fail"` where 1.20 uses `"failure"`) |
+
 Not run anywhere yet, so the real cluster is the first time:
+- Isovalent Networking for Kubernetes itself (any image from `containers.isovalent.com`, the real OpenShift bundle, the `clife` operator reconciling our CiliumConfig, `P10`)
 - Cilium on OpenShift itself
 - the OpenShift platform-monitoring path (Thanos datasource, Route)
 - real ACI BGP and ARP behaviour

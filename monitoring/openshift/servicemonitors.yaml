@@ -1,11 +1,9 @@
-# ServiceMonitors for Cilium 1.20.5 on OpenShift, scraped by the platform Prometheus (openshift-monitoring).
-# GENERATED from the 1.20.5 chart — regenerate after changing deploy/cilium-values-ocp422.yaml:
-#   helm template cilium packages/cilium-1.20.5.tgz -n cilium --kube-version 1.35.0 \
-#     -f <rendered values> -f monitoring/openshift/servicemonitor-values.yaml \
-#     --show-only templates/cilium-agent/servicemonitor.yaml --show-only templates/cilium-operator/servicemonitor.yaml \
-#     --show-only templates/cilium-envoy/servicemonitor.yaml --show-only templates/hubble/servicemonitor.yaml
+# ServiceMonitors for Cilium on OpenShift, scraped by the platform Prometheus (openshift-monitoring).
+# Rendered from the open-source 1.20.5 chart with monitoring/openshift/servicemonitor-values.yaml (open-source branch).
+# Valid unchanged for Isovalent 1.19: the enterprise chart's ServiceMonitor and metrics Service templates are identical
+# (names, selectors, ports, relabelings); they only lack the helm.sh/chart label, dropped here.
 # CLUSTER_NAME is replaced by monitoring/install.sh. Requires: namespace cilium labelled openshift.io/cluster-monitoring=true
-# (deploy/render-cilium-manifests.sh does that) and prometheus-rbac.yaml.
+# (`oc label ns cilium openshift.io/cluster-monitoring=true` if Isovalent's bundle doesn't set it) and prometheus-rbac.yaml.
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -15,7 +13,6 @@ metadata:
   labels:
     app.kubernetes.io/part-of: cilium
     app.kubernetes.io/name: cilium-agent
-    helm.sh/chart: cilium-1.20.5
 spec:
   selector:
     matchLabels:
@@ -55,7 +52,6 @@ metadata:
   labels:
     app.kubernetes.io/part-of: cilium
     app.kubernetes.io/name: cilium-operator
-    helm.sh/chart: cilium-1.20.5
 spec:
   selector:
     matchLabels:
@@ -94,7 +90,6 @@ metadata:
   labels:
     app.kubernetes.io/part-of: cilium
     app.kubernetes.io/name: cilium-envoy
-    helm.sh/chart: cilium-1.20.5
 spec:
   selector:
     matchLabels:
@@ -132,7 +127,6 @@ metadata:
   labels:
     app.kubernetes.io/part-of: cilium
     app.kubernetes.io/name: hubble
-    helm.sh/chart: cilium-1.20.5
 spec:
   selector:
     matchLabels:

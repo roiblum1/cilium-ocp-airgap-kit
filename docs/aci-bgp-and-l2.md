@@ -11,14 +11,14 @@ Items marked **[verify]** depend on the APIC release. Check them against the con
 
 ## 1. What Cilium does on the wire
 
-| | Cilium 1.20 behaviour (this kit) |
+| | Cilium 1.19 behaviour (open-source BGP control plane, as this kit configures it on Isovalent) |
 |---|---|
 | Who peers | Only nodes labelled for BGP (`e2e.cilium.io/bgp=true` in the e2e suite, `lab.cilium.io/lb=bgp` in `examples/phase3-bgp-lb-test.yaml`). |
 | Session | eBGP, IPv4 unicast, TCP/179. **Cilium only dials out and never listens**, so the leaf must accept the connection. The source address is the node IP on the interface toward the peer. TTL is 1, so no multihop is needed when the peer is the directly connected SVI. |
 | ASNs | The node uses `BGP_LOCAL_ASN` (default 65010) and the leaves use `peerASN` from `BGP_PEERS`. All bare-metal nodes share one ASN. |
 | Advertised | Only LoadBalancer VIPs, as `/32` with next hop = node IP. **No pod CIDRs** (VXLAN tunnel mode). Cilium does not install any routes it receives. |
 | Which nodes advertise | `externalTrafficPolicy: Cluster` (the default): every BGP node advertises every VIP, which gives ECMP. `Local`: only nodes that host a backend pod advertise. |
-| Timers | Hold 9 s / keepalive 3 s (`BGP_HOLD_TIME`/`BGP_KEEPALIVE`). The minimum is 3/1. **Cilium has no BFD**, so failure detection is the hold timer. |
+| Timers | Hold 9 s / keepalive 3 s (`BGP_HOLD_TIME`/`BGP_KEEPALIVE`). The minimum is 3/1. The open-source BGP control plane has no BFD, so failure detection is the hold timer. Isovalent adds BFD (see "Enterprise BGP and BFD" below). |
 | Graceful restart | Enabled, restart time 15 s. A Cilium agent restart keeps the routes on the leaf if the leaf is a GR helper. |
 | Auth | Optional TCP-MD5 (`BGP_PASSWORD`). |
 
@@ -169,4 +169,18 @@ Set `BGP_PEER_SHOW` in `e2e/config.env` to a command that prints the leaf's view
 | Some connections reset when a node leaves | Expected. ACI has no resilient ECMP hashing, so flows hashed to the withdrawn next hop are rehashed to another node that has no state for them (Cisco ACI Kubernetes design guide, "Additional notes"). |
 | VIP unreachable right after an L2 failover | GARP detection off, ARP flooding off, or rogue endpoint control quarantined the IP. |
 
-Sources: [Cisco ACI Kubernetes design white paper (Calico/Kube-router/Cilium)](https://www.cisco.com/c/en/us/solutions/collateral/data-center-virtualization/application-centric-infrastructure/white-paper-c11-743182.html) · Cilium 1.20.5 docs in this repo: `docs/upstream/cilium-1.20.5/network/bgp-control-plane/`, `network/l2-announcements.rst`, `network/lb-ipam.rst`.
+## Enterprise BGP and BFD (Isovalent)
+
+This kit keeps using the **open-source BGP control plane** (`bgpControlPlane.enabled`, resources `CiliumBGPClusterConfig` / `CiliumBGPPeerConfig` / `CiliumBGPAdvertisement`). It is Stable in Isovalent 1.19, needs no approval, and is what `e2e/lib/lb.sh` and `examples/phase3-bgp-lb-test.yaml` create. Everything above applies unchanged.
+
+Isovalent also ships its **own BGP control plane** (`enterprise.bgpControlPlane.enabled`, resources `IsovalentBGPClusterConfig`, `IsovalentBGPPeerConfig`, `IsovalentBGPAdvertisement`, `IsovalentBGPNodeConfig`, plus VRFs and policies) and **BFD** (`enterprise.bfd.enabled`, `IsovalentBFDProfile`, `IsovalentBFDNodeConfig`). What that changes for ACI:
+
+| | Effect on the leaf side |
+|---|---|
+| BFD (feature level **Limited**: needs Isovalent's approval in `enterprise.featureGate.approved`) | Failure detection drops from the 9 s hold timer to BFD intervals (sub-second). Enable BFD on the L3Out's BGP peer (interface/BFD policy) with matching timers. **[verify]** the APIC BFD policy defaults against Isovalent's BFD profile. |
+| Enterprise BGP (Stable) | Different CRDs; the wire behaviour in section 1 stays the same (eBGP, dial-out, /32 VIPs). The e2e `lb-bgp` suite does not create the `Isovalent*` objects, so test it by hand or ask for a suite variant. |
+| BGP route import (level **Beta**) | Lets nodes install routes they learn from the leaves. Off by default; this design doesn't need it. |
+
+Feature levels are from the 1.19 chart; check your build with `deploy/inspect-clife-image.sh`, and the details in Isovalent's BGP documentation (customer login).
+
+Sources: [Cisco ACI Kubernetes design white paper (Calico/Kube-router/Cilium)](https://www.cisco.com/c/en/us/solutions/collateral/data-center-virtualization/application-centric-infrastructure/white-paper-c11-743182.html) · Cilium 1.20.5 docs in this repo: `docs/upstream/cilium-1.19.11/network/bgp-control-plane/`, `network/l2-announcements.rst`, `network/lb-ipam.rst`.

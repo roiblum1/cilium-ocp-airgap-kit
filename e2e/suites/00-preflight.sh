@@ -30,6 +30,20 @@ suite_main() {
     pass P04 "Cilium DaemonSet in namespace $CILIUM_NS" "version $CILIUM_VERSION"
     info P05 "features" "kpr=${CFG_kube_proxy_replacement:-?} routing=${CFG_routing_mode:-?}/${CFG_tunnel_protocol:-} l2=${CFG_enable_l2_announcements:-false} bgp=${CFG_enable_bgp_control_plane:-false} ingress=${CFG_enable_ingress_controller:-false} gatewayAPI=${CFG_enable_gateway_api:-false} hubble=${CFG_enable_hubble:-false} l7proxy=${CFG_enable_l7_proxy:-?}"
     [[ ${CFG_kube_proxy_replacement:-} == true ]] && pass P05 "kube-proxy replacement enabled" || fail P05 "kube-proxy replacement enabled" "kube-proxy-replacement=${CFG_kube_proxy_replacement:-unset}"
+    if [[ $CILIUM_VERSION == *-cee* ]]; then
+      info P10 "distribution" "Isovalent Networking for Kubernetes $CILIUM_VERSION (enterprise)"
+      local clife cc rdy
+      clife=$("$K" -n "$CILIUM_NS" get deploy -o name 2>/dev/null | grep -m1 clife || true)
+      if [[ -n $clife ]]; then
+        rdy=$("$K" -n "$CILIUM_NS" get "$clife" -o jsonpath='{.status.readyReplicas}/{.spec.replicas}' 2>/dev/null)
+        [[ ${rdy%/*} == "${rdy#*/}" && -n ${rdy%/*} ]] && pass P10 "Isovalent operator (clife) ready" "${clife#*/} $rdy" \
+          || fail P10 "Isovalent operator (clife) ready" "${clife#*/} ready=$rdy — config changes are not reconciled ($K -n $CILIUM_NS logs $clife)"
+      else warn P10 "Isovalent operator (clife) ready" "no clife Deployment in $CILIUM_NS — CiliumConfig changes are not reconciled"; fi
+      cc=$("$K" -n "$CILIUM_NS" get ciliumconfig -o jsonpath='{range .items[*]}{.metadata.name}{" approved="}{.spec.enterprise.featureGate.approved}{" strict="}{.spec.enterprise.featureGate.strict}{"\n"}{end}' 2>/dev/null)
+      info P10 "CiliumConfig" "${cc:-none found}"
+    else
+      info P10 "distribution" "open-source Cilium $CILIUM_VERSION"
+    fi
   else
     fail P04 "Cilium DaemonSet in namespace $CILIUM_NS" "not found — set CILIUM_NS, or this cluster does not run Cilium (Cilium-specific checks will SKIP)"
   fi
@@ -45,7 +59,8 @@ suite_main() {
   if need_cilium && [[ ${CFG_enable_gateway_api:-} == true ]]; then
     local gerr; gerr=$("$K" -n "$CILIUM_NS" logs deploy/cilium-operator 2>/dev/null | grep 'Required GatewayAPI resources are not found' | tail -1 | sed 's/.*error="//; s/"$//; s/customresourcedefinitions.apiextensions.k8s.io //g; s/\\"//g; s/\\n/; /g')
     if [[ -n $gerr ]]; then
-      warn P06 "Cilium Gateway API controller active" "operator disabled it: $gerr — Cilium 1.20 needs Gateway API >= v1.6.1 incl. TLSRoute v1 and ReferenceGrant v1 (see AGENTS.md: Known limitations)"
+      local need="Cilium 1.19 needs GatewayClass/Gateway/HTTPRoute/GRPCRoute v1 + ReferenceGrant v1beta1 (Gateway API v1.4 standard); 1.20 needs >= v1.6.1 incl. TLSRoute v1 and ReferenceGrant v1"
+      warn P06 "Cilium Gateway API controller active" "operator disabled it: $gerr — $need (see AGENTS.md: Known limitations)"
     elif "$K" get gatewayclass cilium >/dev/null 2>&1; then pass P06 "Cilium Gateway API controller active" "GatewayClass cilium exists"
     else warn P06 "Cilium Gateway API controller active" "no GatewayClass cilium (operator may need a restart after CRDs were installed)"; fi
   fi

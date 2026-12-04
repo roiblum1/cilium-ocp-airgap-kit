@@ -144,7 +144,7 @@ declare -A UPSTREAM_IMG=(
   [echo]=gcr.io/k8s-staging-gateway-api/echo-advanced:v20251204-v1.4.1
   [curl]=quay.io/cilium/alpine-curl:v1.10.0
   [busybox]=docker.io/library/busybox:1.38.0
-  [netperf]=quay.io/cilium/network-perf:3.22-1793546159-db4fb5f
+  [netperf]=quay.io/cilium/network-perf:3.22-1794819128-b4d02ac   # Isovalent cilium-cli v0.20.3-cee.2 default
   [frr]=quay.io/frrouting/frr:10.7.1
 )
 # img <echo|curl|busybox|netperf|frr>

@@ -131,7 +131,7 @@ gateway_tests() {
     [[ $(jp gatewayclass cilium -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null) == True ]] && cls=cilium
   fi
   if [[ -z $cls ]]; then
-    skip G00 "Gateway API" "no usable GatewayClass: 'cilium' is missing/not Accepted (Cilium 1.20 needs Gateway API >= v1.6.1 CRDs; OpenShift 4.22 ships v1.4.1 — see AGENTS.md). Set GATEWAY_CLASS to test another implementation"
+    skip G00 "Gateway API" "no usable GatewayClass: 'cilium' is missing/not Accepted (Isovalent 1.19: gatewayAPI.enabled + GatewayAPI in enterprise.featureGate.approved; preflight P06 shows why the operator disabled it — see AGENTS.md). Set GATEWAY_CLASS to test another implementation"
     return
   fi
   local acc; acc=$(jp gatewayclass "$cls" -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)

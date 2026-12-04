@@ -1,6 +1,6 @@
 # Cilium monitoring on OpenShift: metrics, Prometheus, Grafana dashboards
 
-These are the **official dashboards that ship inside the Cilium 1.20.5 Helm chart** (`files/*/dashboards/`), copied unchanged:
+These are the **official dashboards that ship inside the Isovalent 1.19 enterprise Helm chart** (`files/*/dashboards/`, the chart embedded in the `clife` operator image), copied unchanged. They are the open-source Cilium dashboards for the 1.19 metrics; the only difference from the 1.20 set is that 1.19 counts failed policy changes as `outcome="fail"`:
 
 | File | Dashboard | Fed by |
 |---|---|---|
@@ -23,9 +23,9 @@ cilium-envoy :9964   │                   hubble-metrics                       
 hubble :9965        ─┘
 ```
 
-1. **Metrics endpoints + Services (day 0).** `deploy/cilium-values-ocp422.yaml` enables them (`prometheus.*`, `operator.prometheus.*`, `hubble.metrics.*`; Envoy metrics are on by default). On a cluster installed before this change, run `deploy/day2-apply-cilium.sh --diff`, then `--apply`. That restarts the Cilium pods, so get approval first.
-2. **Scraping (day 2): `./monitoring/install.sh scrape`.** This applies `openshift/prometheus-rbac.yaml` (lets `openshift-monitoring/prometheus-k8s` read the endpoints in `cilium`) and `openshift/servicemonitors.yaml`. It relies on the namespace label `openshift.io/cluster-monitoring=true`, which `deploy/render-cilium-manifests.sh` sets. The ServiceMonitors are applied on day 2 rather than day 0 because their CRD does not exist yet during bootstrap.
-3. **Grafana: `REGISTRY=<mirror> ./monitoring/install.sh grafana`.** OpenShift 4.22 has no Grafana of its own. This deploys Grafana in namespace `cilium-monitoring` (Deployment, Service, Route). Its datasource is Thanos Querier, using a service-account token bound to `cluster-monitoring-view`. The 6 dashboards land in folder *Cilium*. The admin password is printed once and stored in secret `cilium-monitoring/grafana-admin`. Mirror the image first: `docker.io/grafana/grafana:13.3.1` is in `mirror/imageset-cilium-1.20.5.yaml`. It runs with update checks, news and plugin downloads off, so it never tries to reach the internet.
+1. **Metrics endpoints + Services (day 0).** `deploy/ciliumconfig-ocp422.yaml` enables them (`prometheus.*`, `operator.prometheus.*`, `hubble.metrics.*`; Envoy metrics are on by default). On a cluster installed before this change, run `deploy/day2-apply-ciliumconfig.sh`, then `--apply`. The `clife` operator then restarts the Cilium pods, so get approval first.
+2. **Scraping (day 2): `./monitoring/install.sh scrape`.** This applies `openshift/prometheus-rbac.yaml` (lets `openshift-monitoring/prometheus-k8s` read the endpoints in `cilium`) and `openshift/servicemonitors.yaml`. It relies on the namespace label `openshift.io/cluster-monitoring=true`, which Isovalent's bundle may not set (`deploy/render-isovalent-manifests.sh` warns; add it with `oc label ns cilium openshift.io/cluster-monitoring=true`). The ServiceMonitors are applied on day 2 rather than day 0 because their CRD does not exist yet during bootstrap.
+3. **Grafana: `REGISTRY=<mirror> ./monitoring/install.sh grafana`.** OpenShift 4.22 has no Grafana of its own. This deploys Grafana in namespace `cilium-monitoring` (Deployment, Service, Route). Its datasource is Thanos Querier, using a service-account token bound to `cluster-monitoring-view`. The 6 dashboards land in folder *Cilium*. The admin password is printed once and stored in secret `cilium-monitoring/grafana-admin`. Mirror the image first: `docker.io/grafana/grafana:13.3.1` is in `mirror/imageset-isovalent-1.19.11.yaml`. It runs with update checks, news and plugin downloads off, so it never tries to reach the internet.
 4. **Verify: `./e2e/run.sh monitoring`** (read-only). It checks the endpoints, Services, ServiceMonitors, that every target is up, and that the labels the dashboards filter on exist. If Grafana is deployed, it also checks the datasource and the dashboards, generates DNS + HTTP traffic through Cilium's proxies, and runs **every panel query** to count the panels that return data.
 
 `./monitoring/install.sh uninstall` removes steps 2 and 3.
@@ -39,8 +39,8 @@ Hubble **DNS** and **HTTP** metrics only count flows that go through Cilium's DN
 
 ## Validation
 
-All of this was run end to end on a 3-node minikube with Cilium 1.20.5 (same values, upstream images):
-1. Metrics were enabled through `day2-apply-cilium.sh --apply`.
+All of this was run end to end on a 3-node minikube with **open-source Cilium 1.20.5** (the `open-source` branch; same metrics settings, upstream images). The enterprise chart uses the same metrics Services and ServiceMonitors, but this path hasn't run against Isovalent images yet:
+1. Metrics were enabled through the open-source branch's `day2-apply-cilium.sh --apply`.
 2. prometheus-operator scraped the ServiceMonitors from `servicemonitors.yaml`, the same CRDs OpenShift monitoring uses.
 3. Grafana 13.3.1 was deployed by `install.sh grafana`.
 

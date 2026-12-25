@@ -9,3 +9,5 @@ packages/linux-amd64/
 packages/rendered-images.txt
 # offline HTML docs built by docs/build-offline-html.sh (large; carry the tarball instead)
 docs/upstream/*-html/
+__pycache__/
+*.pyc

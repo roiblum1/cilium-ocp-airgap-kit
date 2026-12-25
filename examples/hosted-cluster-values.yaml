@@ -1,0 +1,25 @@
+# Overlay for a HyperShift hosted cluster (MCE / hosted control planes). See docs/hosted-clusters.md.
+# Use it on top of deploy/cilium-values-ocp.yaml with the day-2 script, against the HOSTED cluster's kubeconfig:
+#
+#   KUBECONFIG=<hc-name>.kubeconfig REGISTRY=<registry> API_INT=172.20.0.1 \
+#     EXTRA_VALUES=examples/hosted-cluster-values.yaml ./deploy/day2-apply-cilium.sh --diff   # then --apply
+#
+# Copy it and edit the two marked values so they match your HostedCluster.
+
+# The workers of a hosted cluster have no api-int. HyperShift runs a kube-apiserver-proxy (haproxy static pod)
+# on every worker that listens on the HostedCluster's spec.networking.apiServer.advertiseAddress:port,
+# default 172.20.0.1:6443, and forwards to the hosted API however it is published (NodePort, LoadBalancer, Route).
+# Check it on the hosted cluster:  oc -n default get endpointslice -l kubernetes.io/service-name=kubernetes
+k8sServiceHost: 172.20.0.1      # EDIT if spec.networking.apiServer.advertiseAddress is set
+k8sServicePort: 6443            # EDIT if spec.networking.apiServer.port is set
+
+# Pod IPs. Must match the HostedCluster's spec.networking.clusterNetwork (example values).
+# A hosted cluster may use the same CIDR as the hub, but a distinct one makes captures and logs easier to read.
+ipam:
+  operator:
+    clusterPoolIPv4PodCIDRList: ["10.132.0.0/14"]   # EDIT: = spec.networking.clusterNetwork[0].cidr
+    clusterPoolIPv4MaskSize: 23                      # per-node block (hostPrefix)
+
+# Everything else comes from deploy/cilium-values-ocp.yaml unchanged: kube-proxy replacement, VXLAN, MTU,
+# policyCIDRMatchMode nodes, Hubble, metrics, images from REGISTRY. The two cilium-operator replicas need two
+# workers; with a single worker, add `operator: {replicas: 1}` to your copy (EXTRA_VALUES takes one file).

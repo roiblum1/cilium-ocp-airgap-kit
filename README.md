@@ -23,7 +23,8 @@ Both branches share the E2E suite, the monitoring setup and the ACI guide. `git 
 ├── AGENTS.md                      runbook for the agent that runs the verification on the bastion (CLAUDE.md points to it)
 ├── mirror/                        CONNECTED SIDE
 │   ├── imageset-cilium.yaml           oc-mirror v2: 22 images (chart, connectivity test, FRR, Grafana)
-│   └── fetch-cilium-packages.sh       refreshes packages/ (only needed to bump versions)
+│   ├── fetch-cilium-packages.sh       refreshes packages/ (only needed to bump versions)
+│   └── mirror-signatures.py           carries sigstore signatures (.sig tags) of OpenShift/MCE images across the gap
 ├── packages/                      non-image packages, committed: Helm chart + linux-amd64 helm, cilium CLI, hubble CLI
 │   └── unpack.sh                      run once on the bastion: verify sha256, unpack the tools
 ├── deploy/                        INSTALL AND DAY 2
@@ -31,9 +32,10 @@ Both branches share the E2E suite, the monitoring setup and the ACI guide. `git 
 │   ├── cilium-values-sno.yaml         overlay for single-node OpenShift (one operator replica), via EXTRA_VALUES=
 │   ├── render-cilium-manifests.sh     day 0: CNO override + namespace + Cilium objects into <install-dir>/manifests
 │   └── day2-apply-cilium.sh           day 2: re-render and apply to a running cluster (--diff / --apply)
-├── examples/                      hand-run LoadBalancer smoke tests
+├── examples/                      hand-run LoadBalancer smoke tests, hosted-cluster overlay
 │   ├── phase2-l2-lb-test.yaml         L2 announcements (VM workers)
-│   └── phase3-bgp-lb-test.yaml        BGP (bare-metal workers)
+│   ├── phase3-bgp-lb-test.yaml        BGP (bare-metal workers)
+│   └── hosted-cluster-values.yaml     overlay for a HyperShift hosted cluster (docs/hosted-clusters.md)
 ├── e2e/                           END-TO-END VERIFICATION (start with AGENTS.md)
 │   ├── run.sh                         runner: list | preflight | <suite> | all | report | teardown
 │   ├── config.env.example             every setting (copy to config.env)
@@ -45,6 +47,7 @@ Both branches share the E2E suite, the monitoring setup and the ACI guide. `git 
     ├── test-coverage.md               what is tested, pass criteria, where validated, known gaps
     ├── e2e-checks.md                  every check ID (generated)
     ├── aci-bgp-and-l2.md              Cisco ACI config for BGP from bare metal and for L2-announced VIPs
+    ├── hosted-clusters.md             Cilium in a hosted cluster (MCE / HyperShift, Agent platform, disconnected)
     └── upstream/cilium-1.20.5/        offline copy of the Cilium 1.20.5 documentation (sources; valid for the 1.20.6 patch release)
 ```
 
@@ -83,6 +86,9 @@ Same flow, with no bootstrap machine and no load balancer (`api`, `api-int` and 
    `REGISTRY=... API_INT=api-int.<cluster>.<domain> EXTRA_VALUES=deploy/cilium-values-sno.yaml ./deploy/render-cilium-manifests.sh ~/ocp-install`
 3. `openshift-install create single-node-ignition-config`, embed `bootstrap-in-place-for-live-iso.ign` into the RHCOS live ISO (`coreos-installer iso ignition embed`), and boot the node from it.
 4. When workers join, go back to 2 operator replicas: `./deploy/day2-apply-cilium.sh --diff`, then `--apply`.
+
+### Phase 2, hosted cluster (MCE / HyperShift)
+A hosted cluster has no install-config and no day-0 manifests. Create the HostedCluster with `networkType: Other`, let the workers join (NotReady), then turn kube-proxy off in the guest and apply Cilium with `day2-apply-cilium.sh` and `examples/hosted-cluster-values.yaml` (`k8sServiceHost` = the per-worker kube-apiserver-proxy, `172.20.0.1:6443` by default). On OpenShift 5, also mirror the images' sigstore signatures (`mirror/mirror-signatures.py`) and let the discovery ISO find them. Step-by-step runbook: [`docs/hosted-clusters.md`](docs/hosted-clusters.md).
 
 ## Phase 3: add bare metal and BGP
 1. Network team: configure the leaf ports and L3Out per `docs/aci-bgp-and-l2.md`. That doc also has the node-side bond/VLAN snippet for `nodes-config.yaml`.

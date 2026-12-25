@@ -31,6 +31,13 @@ routingMode: tunnel
 tunnelProtocol: vxlan                    # UDP 8472 must be open between the VM and bare-metal segments
 MTU: 1500                                # LOWEST underlay MTU across the VM and bare-metal segments (Cilium subtracts VXLAN overhead)
 
+# ---------- NetworkPolicy compatibility (OpenShift >= 4.22) ----------
+# OpenShift ships NetworkPolicies of its own (e.g. openshift-dns) that reach the kube-apiserver through an
+# ipBlock. The apiserver runs on the host network, and by default Cilium does not let a CIDR rule select
+# node IPs, so that egress is dropped (cluster DNS breaks). "nodes" lets CIDR rules match nodes too.
+policyCIDRMatchMode:
+- nodes
+
 # ---------- LoadBalancer: L2 (phase 2) + BGP (phase 3) ----------
 l2announcements:
   enabled: true

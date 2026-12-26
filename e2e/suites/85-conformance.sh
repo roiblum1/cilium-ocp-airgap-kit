@@ -274,6 +274,6 @@ PY
   if [[ $rc == 0 ]]; then pass X02 "openshift-tests $CONFORMANCE_SUITE completed without failures" "$counts"
   else fail X02 "openshift-tests $CONFORMANCE_SUITE completed without failures" "rc=$rc ${counts}; first failures: ${allf:-see artifacts/conformance/run.log}"; fi
   if [[ -z $counts ]]; then fail X03 "no [sig-network] test failed" "no JUnit results (artifacts/conformance/run.log)"
-  elif [[ ${nnet:-0} == 0 ]]; then pass X03 "no [sig-network] test failed" "${ntot:-?} network tests, none failed (flaky = passed on retry: see X02)"
-  else fail X03 "no [sig-network] test failed" "$nnet of ${ntot:-?} network tests failed: $netf"; fi
+  elif [[ ${nnet:-0} == 0 ]]; then pass X03 "no [sig-network] test failed" "${ntot:-?} [sig-network] tests and monitors, none failed (flaky = passed on retry: see X02)"
+  else fail X03 "no [sig-network] test failed" "$nnet of ${ntot:-?} [sig-network] tests and monitors failed: $netf"; fi
 }

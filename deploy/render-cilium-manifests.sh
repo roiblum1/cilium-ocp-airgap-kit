@@ -2,7 +2,7 @@
 # Run on the DISCONNECTED bastion, after `openshift-install create manifests --dir $INSTALL_DIR`
 # and before `create ignition-configs`.
 #
-# Writes Cilium 1.20.5 into $INSTALL_DIR/manifests as day-0 manifests:
+# Writes Cilium (chart $CILIUM_VERSION, default 1.20.6) into $INSTALL_DIR/manifests as day-0 manifests:
 #   cluster-network-03-config.yml       CNO: deployKubeProxy=false (Cilium replaces kube-proxy)
 #   cluster-network-05-cilium-ns.yaml   namespace "cilium" (run-level 0 + privileged PSA)
 #   cluster-network-06-cilium-NNNN.yaml one object per file (helm template output)
@@ -10,6 +10,8 @@
 # Usage:
 #   REGISTRY=registry.lab.local:8443/mirror API_INT=api-int.lab.example.com \
 #     ./deploy/render-cilium-manifests.sh ~/ocp-install      # the openshift-install --dir
+# Single-node OpenShift: add EXTRA_VALUES=deploy/cilium-values-sno.yaml (one operator replica).
+# OpenShift 4.22: add KUBE_VERSION=1.35.0.
 set -euo pipefail
 
 INSTALL_DIR=${1:?usage: $0 <install-dir>}
@@ -17,10 +19,11 @@ REGISTRY=${REGISTRY:?set REGISTRY (mirror prefix holding cilium/*)}
 API_INT=${API_INT:?set API_INT (api-int.<cluster>.<baseDomain>)}
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 PKG=${PKG:-$REPO/packages}
-CHART=${CHART:-$PKG/cilium-1.20.5.tgz}
+CILIUM_VERSION=${CILIUM_VERSION:-1.20.6}
+CHART=${CHART:-$PKG/cilium-$CILIUM_VERSION.tgz}
 HELM=${HELM:-$PKG/helm}
-VALUES=${VALUES:-$REPO/deploy/cilium-values-ocp422.yaml}
-KUBE_VERSION=${KUBE_VERSION:-1.35.0}   # Kubernetes level of OpenShift 4.22
+VALUES=${VALUES:-$REPO/deploy/cilium-values-ocp.yaml}
+KUBE_VERSION=${KUBE_VERSION:-1.36.0}   # Kubernetes level of OpenShift 5.0 (4.22: 1.35.0)
 M="$INSTALL_DIR/manifests"
 
 [[ -d "$M" ]] || { echo "run 'openshift-install create manifests' first"; exit 1; }
@@ -61,9 +64,10 @@ EOF
 
 # 3) Render the chart with the mirror + api-int filled in
 TMP=$(mktemp -d)
+XV=(); [[ -n ${EXTRA_VALUES:-} ]] && XV=(-f "$EXTRA_VALUES")   # optional overlay, e.g. deploy/cilium-values-sno.yaml
 sed -e "s#REGISTRY#${REGISTRY}#g" -e "s#API_INT_HOST#${API_INT}#g" "$VALUES" > "$TMP/values.yaml"
 "$HELM" template cilium "$CHART" --namespace cilium --kube-version "$KUBE_VERSION" \
-  -f "$TMP/values.yaml" > "$TMP/cilium.yaml"
+  -f "$TMP/values.yaml" ${XV[@]+"${XV[@]}"} > "$TMP/cilium.yaml"
 
 # 4) Split into one object per file; skip empty/comment-only documents
 awk -v dir="$M" '

@@ -17,11 +17,12 @@ set -euo pipefail
 MODE=${1:---diff}
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 PKG=${PKG:-$REPO/packages}
-CHART=${CHART:-$PKG/cilium-1.20.5.tgz}
+CILIUM_VERSION=${CILIUM_VERSION:-1.20.6}
+CHART=${CHART:-$PKG/cilium-$CILIUM_VERSION.tgz}
 HELM=${HELM:-$(command -v helm || echo "$PKG/helm")}
-VALUES=${VALUES:-$REPO/deploy/cilium-values-ocp422.yaml}
+VALUES=${VALUES:-$REPO/deploy/cilium-values-ocp.yaml}
 CILIUM_NS=${CILIUM_NS:-cilium}
-KUBE_VERSION=${KUBE_VERSION:-1.35.0}
+KUBE_VERSION=${KUBE_VERSION:-1.36.0}   # OpenShift 5.0 (4.22: 1.35.0)
 K=${KUBECTL:-$(command -v oc || command -v kubectl)}
 
 [[ -f $CHART ]] || { echo "chart not found: $CHART (packages/ is part of the repo; refresh with mirror/fetch-cilium-packages.sh)"; exit 2; }
@@ -29,9 +30,10 @@ K=${KUBECTL:-$(command -v oc || command -v kubectl)}
 if grep -q 'REGISTRY' "$VALUES"; then : "${REGISTRY:?set REGISTRY (mirror prefix holding cilium/*)}"; fi
 if grep -q 'API_INT_HOST' "$VALUES"; then : "${API_INT:?set API_INT (api-int.<cluster>.<baseDomain>)}"; fi
 
+XV=(); [[ -n ${EXTRA_VALUES:-} ]] && XV=(-f "$EXTRA_VALUES")   # optional overlay, e.g. deploy/cilium-values-sno.yaml
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 sed -e "s#REGISTRY#${REGISTRY:-REGISTRY}#g" -e "s#API_INT_HOST#${API_INT:-API_INT_HOST}#g" "$VALUES" > "$TMP/values.yaml"
-"$HELM" template cilium "$CHART" --namespace "$CILIUM_NS" --kube-version "$KUBE_VERSION" -f "$TMP/values.yaml" > "$TMP/all.yaml"
+"$HELM" template cilium "$CHART" --namespace "$CILIUM_NS" --kube-version "$KUBE_VERSION" -f "$TMP/values.yaml" ${XV[@]+"${XV[@]}"} > "$TMP/all.yaml"
 
 # drop Secrets that already exist in the cluster
 existing=$("$K" -n "$CILIUM_NS" get secrets -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')

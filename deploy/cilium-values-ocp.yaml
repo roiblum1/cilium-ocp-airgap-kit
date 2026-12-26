@@ -1,4 +1,5 @@
-# Cilium 1.20.5 (open source) on OpenShift 4.22.20 — UPI, air-gapped
+# Cilium 1.20.6 (open source) on OpenShift 5.0 (validated target 5.0.6 = Kubernetes 1.36) — UPI or SNO, air-gapped.
+# Still renders for OpenShift 4.22: set KUBE_VERSION=1.35.0 in the deploy scripts.
 # One values set for every phase: VMs with L2 announcements first, bare metal with BGP later.
 # BGP is enabled from day 0 but does nothing until a CiliumBGPClusterConfig selects nodes.
 # Leave it in place; don't toggle it per phase.
@@ -30,6 +31,13 @@ routingMode: tunnel
 tunnelProtocol: vxlan                    # UDP 8472 must be open between the VM and bare-metal segments
 MTU: 1500                                # LOWEST underlay MTU across the VM and bare-metal segments (Cilium subtracts VXLAN overhead)
 
+# ---------- NetworkPolicy compatibility (OpenShift >= 4.22) ----------
+# OpenShift ships NetworkPolicies of its own (e.g. openshift-dns) that reach the kube-apiserver through an
+# ipBlock. The apiserver runs on the host network, and by default Cilium does not let a CIDR rule select
+# node IPs, so that egress is dropped (cluster DNS breaks). "nodes" lets CIDR rules match nodes too.
+policyCIDRMatchMode:
+- nodes
+
 # ---------- LoadBalancer: L2 (phase 2) + BGP (phase 3) ----------
 l2announcements:
   enabled: true
@@ -50,7 +58,7 @@ ingressController:
   service:
     labels:
       lb.cilium.io/mode: l2
-# Cilium Gateway API stays OFF on OpenShift 4.22: Cilium 1.20 requires Gateway API >= v1.6.1 CRDs
+# Cilium Gateway API stays OFF (verified on OpenShift 4.22; re-check the CRD bundle version on 5.0 before enabling): Cilium 1.20 requires Gateway API >= v1.6.1 CRDs
 # (TLSRoute v1, ReferenceGrant v1). OpenShift 4.22 ships v1.4.1, and its admission policy
 # (openshift-ingress-operator-gatewayapi-crd-admission) blocks anyone but the Ingress Operator from changing them.
 # With it on, the operator only logs "Required GatewayAPI resources are not found". See AGENTS.md, Known limitations.
@@ -91,25 +99,25 @@ hubble:
     enabled: true
     image:
       repository: REGISTRY/cilium/hubble-relay
-      tag: v1.20.5
+      tag: v1.20.6
       useDigest: false
   ui:
     enabled: true
     backend:
       image:
         repository: REGISTRY/cilium/hubble-ui-backend
-        tag: v0.13.6
+        tag: v0.13.7
         useDigest: false
     frontend:
       image:
         repository: REGISTRY/cilium/hubble-ui
-        tag: v0.13.6
+        tag: v0.13.7
         useDigest: false
 
 # ---------- Images: every chart image points at the mirror (tag pulls, no ITMS/IDMS needed) ----------
 image:
   repository: REGISTRY/cilium/cilium
-  tag: v1.20.5
+  tag: v1.20.6
   useDigest: false
 operator:
   replicas: 2
@@ -118,33 +126,33 @@ operator:
     metricsService: true                 # Service cilium-operator without a ServiceMonitor
   image:
     repository: REGISTRY/cilium/operator   # chart adds "-generic"
-    tag: v1.20.5
+    tag: v1.20.6
     useDigest: false
 envoy:
   image:
     repository: REGISTRY/cilium/cilium-envoy
-    tag: v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359
+    tag: v1.39.6-1797429936-be3ad306cce229ce1db92133f22896ce20ebaae8
     useDigest: false
 certgen:
   image:
     repository: REGISTRY/cilium/certgen
-    tag: v0.4.14
+    tag: v0.4.15
     useDigest: false
 preflight:
   image:
     repository: REGISTRY/cilium/cilium
-    tag: v1.20.5
+    tag: v1.20.6
     useDigest: false
   envoy:
     image:
       repository: REGISTRY/cilium/cilium-envoy
-      tag: v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359
+      tag: v1.39.6-1797429936-be3ad306cce229ce1db92133f22896ce20ebaae8
       useDigest: false
 clustermesh:
   apiserver:
     image:
       repository: REGISTRY/cilium/clustermesh-apiserver
-      tag: v1.20.5
+      tag: v1.20.6
       useDigest: false
 nodeinit:
   image:

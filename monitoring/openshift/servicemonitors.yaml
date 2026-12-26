@@ -1,12 +1,13 @@
-# ServiceMonitors for Cilium 1.20.5 on OpenShift, scraped by the platform Prometheus (openshift-monitoring).
-# GENERATED from the 1.20.5 chart — regenerate after changing deploy/cilium-values-ocp422.yaml:
-#   helm template cilium packages/cilium-1.20.5.tgz -n cilium --kube-version 1.35.0 \
+# ServiceMonitors for Cilium 1.20.6 on OpenShift, scraped by the platform Prometheus (openshift-monitoring).
+# GENERATED from the 1.20.6 chart — regenerate after changing deploy/cilium-values-ocp.yaml:
+#   helm template cilium packages/cilium-1.20.6.tgz -n cilium --kube-version 1.36.0 \
 #     -f <rendered values> -f monitoring/openshift/servicemonitor-values.yaml \
 #     --show-only templates/cilium-agent/servicemonitor.yaml --show-only templates/cilium-operator/servicemonitor.yaml \
 #     --show-only templates/cilium-envoy/servicemonitor.yaml --show-only templates/hubble/servicemonitor.yaml
 # CLUSTER_NAME is replaced by monitoring/install.sh. Requires: namespace cilium labelled openshift.io/cluster-monitoring=true
 # (deploy/render-cilium-manifests.sh does that) and prometheus-rbac.yaml.
 ---
+# Source: cilium/templates/cilium-agent/servicemonitor.yaml
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -15,7 +16,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: cilium
     app.kubernetes.io/name: cilium-agent
-    helm.sh/chart: cilium-1.20.5
+    helm.sh/chart: cilium-1.20.6
 spec:
   selector:
     matchLabels:
@@ -47,6 +48,7 @@ spec:
 
 
 ---
+# Source: cilium/templates/cilium-operator/servicemonitor.yaml
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -55,7 +57,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: cilium
     app.kubernetes.io/name: cilium-operator
-    helm.sh/chart: cilium-1.20.5
+    helm.sh/chart: cilium-1.20.6
 spec:
   selector:
     matchLabels:
@@ -86,6 +88,7 @@ spec:
 
 
 ---
+# Source: cilium/templates/cilium-envoy/servicemonitor.yaml
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -94,7 +97,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: cilium
     app.kubernetes.io/name: cilium-envoy
-    helm.sh/chart: cilium-1.20.5
+    helm.sh/chart: cilium-1.20.6
 spec:
   selector:
     matchLabels:
@@ -124,6 +127,7 @@ spec:
 
 
 ---
+# Source: cilium/templates/hubble/servicemonitor.yaml
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -132,7 +136,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: cilium
     app.kubernetes.io/name: hubble
-    helm.sh/chart: cilium-1.20.5
+    helm.sh/chart: cilium-1.20.6
 spec:
   selector:
     matchLabels:

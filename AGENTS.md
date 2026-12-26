@@ -1,6 +1,6 @@
 # AGENTS.md: run the Cilium E2E verification
 
-You are an agent on the **bastion of a disconnected OpenShift 4.22 cluster** that runs **open-source Cilium 1.20.5** as its CNI. It was installed with this kit; see `README.md`.
+You are an agent on the **bastion of a disconnected OpenShift 5.0 (or 4.22) cluster** that runs **open-source Cilium 1.20.6** as its CNI. It was installed with this kit; see `README.md`.
 
 Your job is to **verify the cluster end to end with `e2e/run.sh` and give the humans an accurate report**. You run tests, collect evidence and explain the results. You do not redesign the cluster.
 
@@ -127,7 +127,7 @@ Exit code: 0 = no FAIL, 1 = at least one FAIL, 2 = could not run (config/tooling
 Send `e2e/results/$RUN_ID/report.md`, the debug bundle(s), and a short summary in this shape:
 
 ```
-Cilium 1.20.5 / OpenShift <ver> — E2E run <RUN_ID>
+Cilium <ver> / OpenShift <ver> — E2E run <RUN_ID>
 Result: <n> PASS, <n> FAIL, <n> WARN, <n> SKIP
 Blocking failures: <ID — one line each, with your diagnosis and the evidence file>
 Known limitations hit: <G00 / R04 / ...>

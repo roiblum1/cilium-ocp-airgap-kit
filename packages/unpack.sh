@@ -2,10 +2,10 @@
 # Verify the bundled packages and unpack the linux-amd64 tools next to this script.
 # Run once on the disconnected bastion after copying the repo:  ./packages/unpack.sh
 #
-#   cilium-1.20.5.tgz                 Cilium Helm chart (deploy/render-cilium-manifests.sh, deploy/day2-apply-cilium.sh)
+#   cilium-<version>.tgz              Cilium Helm chart (1.20.6) (deploy/render-cilium-manifests.sh, deploy/day2-apply-cilium.sh)
 #   helm-v3.19.0-linux-amd64.tar.gz   -> ./helm     renders the chart
 #   cilium-linux-amd64.tar.gz         -> ./cilium   cilium-cli v0.20.3: connectivity test, perf, sysdump
-#   hubble-linux-amd64.tar.gz         -> ./hubble   hubble CLI v1.20.4 (optional)
+#   hubble-linux-amd64.tar.gz         -> ./hubble   hubble CLI v1.20.6 (optional)
 #
 # Refresh them on the connected side with mirror/fetch-cilium-packages.sh (same file names).
 set -euo pipefail

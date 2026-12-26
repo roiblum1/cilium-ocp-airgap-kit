@@ -1,0 +1,6 @@
+# Overlay for single-node OpenShift (SNO). Use it with either deploy script:
+#   EXTRA_VALUES=deploy/cilium-values-sno.yaml ./deploy/render-cilium-manifests.sh <install-dir>
+# The chart's required pod anti-affinity keeps a second operator replica Pending on a single node.
+# After workers join, re-render without this overlay (day2-apply-cilium.sh) to go back to 2 replicas.
+operator:
+  replicas: 1

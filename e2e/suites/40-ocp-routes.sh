@@ -46,8 +46,13 @@ suite_main() {
     && pass R01 "http://$host answers" || { fail R01 "http://$host answers" "router reachable from the client? *.apps DNS / LB?"; return; }
 
   step "R02 edge-TLS route"
-  local c; c=$(ext_sh "curl -sk -m 3 -o /dev/null -w '%{http_code}' $sres https://$shost/")
-  [[ $c == 200 ]] && pass R02 "https://$shost (edge) answers" || fail R02 "https://$shost (edge) answers" "http $c"
+  # The router can serve a new edge route a few seconds after a plain one created at the same time (OpenShift 5.0.6:
+  # HTTP after 2 s, edge after 5 s, 503 in between), so wait for it the way R01 waits; it must still answer 200.
+  local c
+  # shellcheck disable=SC2329  # called through wait_until
+  edge_200() { c=$(ext_sh "curl -sk -m 3 -o /dev/null -w '%{http_code}' $sres https://$shost/"); [[ $c == 200 ]]; }
+  if wait_until 60 2 edge_200; then pass R02 "https://$shost (edge) answers" "after $(ms2s "$WAITED_MS")s"
+  else fail R02 "https://$shost (edge) answers" "http $c after 60s"; fi
 
   step "R03 router balances over all backends"
   local f="$RUN_DIR/artifacts/routes-dist.txt"

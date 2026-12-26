@@ -67,18 +67,23 @@ connectivity_test() {
   [[ $RUN_CONNECTIVITY_TEST == 1 ]] || { skip H09 "cilium connectivity test" "RUN_CONNECTIVITY_TEST=0"; return; }
   [[ -n $CILIUM_CLI ]] || { skip H09 "cilium connectivity test" "cilium CLI not found"; return; }
   step "cilium connectivity test (10-30 min)"
-  local ns=cilium-test-1 m=""
+  local ns=cilium-test-1 m="" t
   [[ -n $REGISTRY ]] && m="${REGISTRY%/}/"
-  ns_create "$ns" pod-security.kubernetes.io/enforce=privileged security.openshift.io/scc.podSecurityLabelSync=false
-  if [[ $IS_OCP == 1 ]]; then
+  # cilium-cli v0.20 also runs its CCNP tests in <prefix>-ccnp1 and <prefix>-ccnp2. On OpenShift their pods need the
+  # same privileged SCC, or the client-ccnp Deployment never gets a pod and the whole test times out.
+  # Pre-created through ns_create, they carry the e2e label, so `run.sh teardown` removes them too.
+  local test_nss=("$ns" "${ns%-1}-ccnp1" "${ns%-1}-ccnp2")
+  for t in "${test_nss[@]}"; do
+    ns_create "$t" pod-security.kubernetes.io/enforce=privileged security.openshift.io/scc.podSecurityLabelSync=false
+    [[ $IS_OCP == 1 ]] || continue
     cat <<EOF | kapply >/dev/null
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
-metadata: {name: e2e-privileged, namespace: $ns}
+metadata: {name: e2e-privileged, namespace: $t}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:openshift:scc:privileged"}
-subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: "system:serviceaccounts:$ns"}]
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: "system:serviceaccounts:$t"}]
 EOF
-  fi
+  done
   local args=(connectivity test -n "$CILIUM_NS" --test-namespace "${ns%-1}" --junit-file "$RUN_DIR/artifacts/connectivity-junit.xml" --timeout 60m)
   if [[ -n $m ]]; then
     args+=(--curl-image "${m}cilium/alpine-curl:v1.10.0" --json-mock-image "${m}cilium/json-mock:v1.4.1"
@@ -101,6 +106,6 @@ EOF
   "$CILIUM_CLI" "${args[@]}" > "$out" 2>&1; rc=$?
   local sumline; sumline=$(grep -E 'tests? (\([0-9]+ actions\) )?successful|tests failed|Test Report' "$out" | tail -2 | tr '\n' ' ')
   if (( rc == 0 )); then pass H09 "cilium connectivity test" "$sumline"
-  else fail H09 "cilium connectivity test" "rc=$rc $sumline — see artifacts/connectivity-test.log; failing tests: $(grep -E '^\s*❌|\[=\] .*FAIL|Test \[.*\] .*failed' "$out" | head -5 | tr '\n' ' ')"; fi
-  ns_delete "$ns" "${ns%-1}-1"
+  else fail H09 "cilium connectivity test" "rc=$rc $sumline — see artifacts/connectivity-test.log; failing tests: $(grep -E '^\s*❌|\[=\] .*FAIL|Test \[.*\] .*failed|^timeout reached|^Error' "$out" | head -5 | tr '\n' ' ')"; fi
+  ns_delete "${test_nss[@]}"
 }

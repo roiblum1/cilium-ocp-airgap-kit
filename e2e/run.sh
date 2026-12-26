@@ -59,6 +59,7 @@ teardown() {
     "$K" get "$kind" >/dev/null 2>&1 && "$K" delete "$kind" -A -l "$E2E_LABEL=true" --ignore-not-found 2>/dev/null
   done
   "$K" delete secret -n kube-system -l "$E2E_LABEL=true" --ignore-not-found >/dev/null 2>&1
+  "$K" delete clusterrolebinding -l "$E2E_LABEL=true" --ignore-not-found >/dev/null 2>&1   # perf SCC grant (OpenShift)
   local key; for key in lab.cilium.io/lb e2e.cilium.io/l2 e2e.cilium.io/bgp; do
     "$K" get nodes -l "$key" -o name 2>/dev/null | xargs -r -I{} "$K" label {} "$key-" >/dev/null
   done

@@ -12,7 +12,7 @@ Your job is to **verify the cluster end to end with `e2e/run.sh` and give the hu
 
 1. **Only `e2e/run.sh` and `e2e/tools/collect-debug.sh` change the cluster.** What they create:
    - namespaces `cil-e2e-*` and `cilium-test-*`
-   - cluster objects labelled `e2e.cilium.io/managed=true`: LB pools, the L2 policy, BGP configs, a CCNP
+   - cluster objects labelled `e2e.cilium.io/managed=true`: LB pools, the L2 policy, BGP configs, a CCNP, and on OpenShift the `perf` suite's ClusterRoleBinding to the privileged SCC
    - node labels `e2e.cilium.io/l2` and `e2e.cilium.io/bgp`
 
    `./e2e/run.sh teardown` removes all of it.

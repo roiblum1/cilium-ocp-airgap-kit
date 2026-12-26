@@ -34,8 +34,12 @@ suite_main() {
   if [[ $IS_OCP == 1 ]]; then
     local dkp; dkp=$(jp network.operator.openshift.io cluster -o jsonpath='{.spec.deployKubeProxy}' 2>/dev/null)
     [[ $dkp == false ]] && pass H05 "CNO deployKubeProxy=false" || fail H05 "CNO deployKubeProxy=false" "got '${dkp}'"
-    local nt; nt=$(jp network.config.openshift.io cluster -o jsonpath='{.status.networkType}')
-    [[ $nt == Cilium ]] && pass H05 "cluster networkType" "$nt" || warn H05 "cluster networkType" "$nt"
+    local nt topo; nt=$(jp network.config.openshift.io cluster -o jsonpath='{.status.networkType}')
+    topo=$(jp infrastructure.config.openshift.io cluster -o jsonpath='{.status.controlPlaneTopology}' 2>/dev/null)
+    if [[ $nt == Cilium ]]; then pass H05 "cluster networkType" "$nt"
+    # a HyperShift hosted cluster (control plane External) is created with networkType Other: HostedCluster has no Cilium value
+    elif [[ $nt == Other && $topo == External && ${HAS_CILIUM:-0} == 1 ]]; then pass H05 "cluster networkType" "Other (hosted cluster, Cilium DaemonSet running)"
+    else warn H05 "cluster networkType" "$nt"; fi
   fi
 
   step "IPAM"

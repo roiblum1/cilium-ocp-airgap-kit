@@ -317,3 +317,50 @@ IDs match `results.tsv` / `report.md`. `$VAR` in a title is filled in at run tim
 | F00 | cilium connectivity perf |
 | F01 | cilium connectivity perf completed |
 
+## 85-conformance
+
+85-conformance: OpenShift's own conformance tests (openshift-tests from the release's tests image), run in a pod in the cluster. Default suite openshift/network/third-party, the one meant for third-party CNI plugins. Optional (not in `all`).
+
+| ID | Check |
+|---|---|
+| X00 | OpenShift conformance |
+| X00 | tests image |
+| X00 | disconnected inputs |
+| X01 | openshift-tests runner pod created |
+| X01 | openshift-tests runner pod starts |
+| X01 | openshift-tests lists the suite's tests |
+| X01 | openshift-tests workaround |
+| X02 | openshift-tests run |
+| X02 | openshift-tests $CONFORMANCE_SUITE completed |
+| X02 | openshift-tests results |
+| X02 | openshift-tests $CONFORMANCE_SUITE completed without failures |
+| X03 | no [sig-network] test failed |
+
+## 90-disruption
+
+90-disruption: traffic keeps flowing while Cilium pods restart and a node is drained (and optionally rebooted), plus a watch mode for a human-driven OpenShift/Cilium upgrade. Needs ALLOW_DISRUPTIVE=1. Optional (not in `all`).
+
+| ID | Check |
+|---|---|
+| D00 | disruption suite |
+| D00 | test workload Ready |
+| D01 | agent on $n Ready again |
+| D02 | operator Ready again |
+| D02 | Service reaches all $(( rep + SCHED_COUNT )) backends after the operator restart |
+| D02 | pods created during the operator restart become Ready |
+| D03 | node drain |
+| D03 | $target drained |
+| D03 | web pods moved off $target and Ready |
+| D04 | $target back Ready after reboot |
+| D04 | Cilium agent Ready on $target |
+| D04 | cilium-dbg status on $target |
+| D04 | pod CIDR of $target unchanged |
+| D04 | $target went down for the reboot |
+| D04 | node reboot |
+| D05 | client pod on $target Ready |
+| D05 | from $target to the ClusterIP |
+| D05 | from another node to a new pod on $target |
+| D05 | new pod on $target Ready |
+| D06 | node states during the watch |
+| D06 | watch during an upgrade |
+

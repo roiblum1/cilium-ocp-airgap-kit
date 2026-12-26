@@ -31,6 +31,8 @@ load_config() {
   : "${ROUTER_IP:=}" "${EXT_TARGET_FQDN:=}" "${EXT_TARGET_PORT:=443}"
   : "${RUN_CONNECTIVITY_TEST:=1}" "${CT_EXTERNAL_TARGET:=}" "${CT_EXTERNAL_IP:=}" "${CT_EXTERNAL_OTHER_IP:=}" "${CT_EXTERNAL_CIDR:=}"
   : "${ALLOW_DISRUPTIVE:=0}" "${KEEP_NS:=0}" "${PROM_EXEC:=}"
+  : "${CONFORMANCE_SUITE:=openshift/network/third-party}" "${CONFORMANCE_IMAGE:=}" "${CONFORMANCE_IMAGE_REPO:=}" "${CONFORMANCE_TIMEOUT:=10800}" "${CONFORMANCE_ARGS:=}"
+  : "${DISRUPT_NODE:=}" "${DISRUPT_REBOOT:=0}" "${DISRUPT_REBOOT_TIMEOUT:=1800}" "${DISRUPT_WATCH_MINUTES:=0}" "${DISRUPT_LOAD_SECONDS:=90}" "${DISRUPT_DRAIN_LOAD_SECONDS:=240}"
   if [[ -z ${KUBECTL:-} ]]; then KUBECTL=$(command -v oc || command -v kubectl || true); fi
   [[ -n $KUBECTL ]] || die "neither oc nor kubectl found in PATH"
   K=$KUBECTL

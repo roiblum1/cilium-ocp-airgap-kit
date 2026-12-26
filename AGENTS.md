@@ -12,7 +12,7 @@ Your job is to **verify the cluster end to end with `e2e/run.sh` and give the hu
 
 1. **Only `e2e/run.sh` and `e2e/tools/collect-debug.sh` change the cluster.** What they create:
    - namespaces `cil-e2e-*` and `cilium-test-*`
-   - cluster objects labelled `e2e.cilium.io/managed=true`: LB pools, the L2 policy, BGP configs, a CCNP, and on OpenShift the `perf` suite's ClusterRoleBinding to the privileged SCC
+   - cluster objects labelled `e2e.cilium.io/managed=true`: LB pools, the L2 policy, BGP configs, a CCNP, and on OpenShift the `perf` suite's ClusterRoleBinding to the privileged SCC and the `conformance` suite's ClusterRoleBinding to cluster-admin (for its runner pod)
    - node labels `e2e.cilium.io/l2` and `e2e.cilium.io/bgp`
 
    `./e2e/run.sh teardown` removes all of it.
@@ -22,7 +22,8 @@ Your job is to **verify the cluster end to end with `e2e/run.sh` and give the hu
    - change CNO / `network.operator` / `network.config`
    - edit or delete anything you did not create
    - drain, reboot or cordon nodes
-   - set `ALLOW_DISRUPTIVE=1`
+   - set `ALLOW_DISRUPTIVE=1`, which the `disruption` suite requires: it deletes Cilium agent and operator pods under load, drains a node, and with `DISRUPT_REBOOT=1` reboots it
+   - run the `conformance` suite: it runs OpenShift's own tests for up to hours, they create many short-lived `e2e-*` namespaces, and the test images must be mirrored first (`docs/test-coverage.md`, "Conformance")
    - touch switches, ACI or firewalls
 3. **Never weaken a test to make it pass.** Don't change thresholds, expected values, timeouts or skip logic. If you think a check is wrong, report it as a *suspected test bug* with the evidence, and leave it as is.
 4. **Don't guess network values.** Fields marked `ASK` in `e2e/config.env.example` (pools, ASNs, peer IPs, bare-metal node names, registry) come from a human. If one is missing, the suite that needs it reports SKIP, which is fine.
@@ -73,9 +74,11 @@ export RUN_ID=$(date +%Y%m%d)-e2e
 ./e2e/run.sh lb-bgp           # only after the network team confirms docs/aci-bgp-and-l2.md is configured
 ./e2e/run.sh gateway          # Cilium Ingress + Gateway API
 ./e2e/run.sh perf             # optional, loads the nodes for a few minutes
+./e2e/run.sh conformance      # optional, ask first: openshift-tests network suite (CONFORMANCE_IMAGE_REPO = mirrored test images)
+ALLOW_DISRUPTIVE=1 ./e2e/run.sh disruption   # optional, ask first: agent/operator restarts, drain (+ reboot with DISRUPT_REBOOT=1)
 ./e2e/run.sh report           # rebuilds e2e/results/$RUN_ID/report.md
 ```
-`./e2e/run.sh all` runs preflight → gateway in one go, but suite by suite is easier to reason about. Rough durations on a 9-node lab with the defaults: preflight 3 min, health 15–30 min (the connectivity test), churn 10 min, the other suites 2–6 min each.
+`./e2e/run.sh all` runs preflight → gateway in one go (not perf, conformance or disruption), but suite by suite is easier to reason about. Rough durations on a 9-node lab with the defaults: preflight 3 min, health 15–30 min (the connectivity test), churn 10 min, the other suites 2–6 min each; conformance about 30–60 min for the network suite; disruption 15–20 min, plus the reboot.
 
 Exit code: 0 = no FAIL, 1 = at least one FAIL, 2 = could not run (config/tooling).
 
@@ -112,6 +115,8 @@ Exit code: 0 = no FAIL, 1 = at least one FAIL, 2 = could not run (config/tooling
 | lb-l2 | `oc -n cilium get leases | grep l2announce`, `oc get ciliumloadbalancerippools -o yaml` (conflicts), ARP from the bastion (`arping -I <if> <vip>`), fabric settings in `docs/aci-bgp-and-l2.md` §4 |
 | lb-bgp | `oc get ciliumbgpnodeconfigs -o yaml`, `cilium-dbg bgp peers`, `cilium-dbg bgp routes advertised ipv4 unicast`, `docs/aci-bgp-and-l2.md` §6 |
 | gateway | `oc -n cilium logs deploy/cilium-operator | grep -i -E 'gateway|ingress'`, `oc -n cilium logs ds/cilium-envoy`, `oc get ingress,gateway,httproute -A -o yaml` (status conditions) |
+| conformance | `artifacts/conformance/run.log` (openshift-tests output), `junit/*.xml` (per-test failure text), `fixes.txt` (the disconnected workarounds the runner pod applied), `dry-run.err` when X01 fails; with `KEEP_NS=1` the pod stays: `oc -n cil-e2e-conformance exec openshift-tests -- ls /results` |
+| disruption | `logs/disruption.log` (per-client request counts), `artifacts/disruption/` (node and pod states), `oc -n cilium get pods -o wide` (agent restarts), `cilium-dbg status --verbose` on the drained/rebooted node; after a failed run make sure the node is uncordoned (`oc get nodes`) |
 | any, on Isovalent | `oc -n cilium get ciliumconfig -o yaml` (status conditions), `oc -n cilium logs deploy/clife-controller-manager` (reconcile errors), agent logs `grep -i 'feature'` (feature-gate refusals) |
 
 ## 5. Known limitations: expected results, don't "fix" them
@@ -128,13 +133,15 @@ Exit code: 0 = no FAIL, 1 = at least one FAIL, 2 = could not run (config/tooling
 6. If **`N06` (L7 policy) and `I01` (Ingress) time out while L3/L4 tests pass**, the nodes probably lack the netfilter TPROXY modules Envoy needs (`bpf.tproxy=false` is the default). Report it. The fix (`bpf.tproxy=true`, beta) is a human decision.
 7. `cilium connectivity test` skips its "world" tests unless `CT_EXTERNAL_*` point at internal targets.
 8. **`H09` fails only on `check-log-errors`.** That test scans each Cilium pod's *whole* log and fails on errors logged before the run too: the `[=] ... check-log-errors` section of `artifacts/connectivity-test.log` lists them. Compare their timestamps with the run's start and with `oc get clusterversion version -o jsonpath='{.status.history[-1].completionTime}'`. If every flagged line, and the last restart of any pod it names, predates the run (typically the cluster installation, when the API was still coming up), report H09 as "connectivity tests all pass; check-log-errors flags install-time logs" with that evidence. Logs from during the run are a real finding. Either way, don't restart Cilium pods to clear the logs; that is a human decision. Seen on OpenShift 5.0.6 (`docs/validation/2026-12-26-openshift-5.0.6-cilium-1.20.6/`).
-
+9. **Conformance on a disconnected cluster needs three workarounds, applied by the runner pod and listed as `X01` INFO.** `openshift-tests` extracts the test binaries from the release payload without looking at the cluster's IDMS/ICSP, so the pod points it at the mirrored release (`EXTENSIONS_PAYLOAD_OVERRIDE`), rewrites its cached `image-references` to the mirrors and trusts the cluster's extra registry CA. On a cluster without OVN-Kubernetes, OpenShift's own `ovn-kubernetes-tests-ext` panics while it builds its test list (it reads the `k8s.ovn.org/node-primary-ifaddr` node annotation); its tests are OVN-Kubernetes' own, so the pod replaces it with an empty extension. This is an OpenShift test-tooling issue (seen with 5.0.6), not a Cilium failure. Report it as such; don't change the workarounds. `X02` is openshift-tests' own exit code, which also covers its monitor tests (alerts, API availability). On a hosted cluster the `apiserver-incluster-availability` monitor always fails, because it needs a management-cluster kubeconfig (`HYPERSHIFT_MANAGEMENT_CLUSTER_*`). `X03` is the network verdict; list the failed monitors in the report as they are.
+10. **Conformance `X03`: the Netpol test "should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed" fails on Cilium.** Cilium does not apply a NetworkPolicy `ipBlock` to pod IPs (its documented behaviour: CIDR rules don't apply between Cilium-managed endpoints; `policy-cidr-match-mode: nodes` adds node IPs, not pods). Kubernetes describes `ipBlock` as meant for cluster-external IPs. The other `ipBlock` tests pass only because they probe within milliseconds of creating the policy; this one changes a policy that is already enforced. Report X03 with that diagnosis (reproduced by hand on OpenShift 5.0.6 + Cilium 1.20.6). For users it means: select pods with `podSelector`/`namespaceSelector`, not with their IPs. Any other `[sig-network]` failure is a real finding.
+11. **Disruption: `D01`/`D03` WARN means traffic recovered but some requests failed** during the agent restart or the drain (in-flight connections on the restarted node). FAIL means it did not recover, or the setup (drain, reboot) did not complete.
 
 ### Isovalent only
 
-9. **Enterprise feature gates.** Isovalent grades features; with the default `enterprise.featureGate.strict: true` the agent and operator **refuse to start** when a non-Stable feature is enabled without approval. The kit uses three: `L2Announcement` (Beta), `IngressController` and `GatewayAPI` (Limited). If the humans got them approved, they are listed in the CiliumConfig (`P10` prints the list). If they disabled one instead, the matching suite SKIPs (`lb-l2`, Ingress `I00`, Gateway `G00`). That is a decision, not a failure. Never add to `approved` or set `strict: false` yourself.
-10. **Gateway API works with Isovalent 1.19 on OpenShift 4.22** (unlike open-source 1.20, item 1). Cilium 1.19 requires GatewayClass/Gateway/HTTPRoute/GRPCRoute v1 and ReferenceGrant v1beta1, and TLSRoute is optional; all are in the Gateway API v1.4.1 standard CRDs that OpenShift 4.22 installs. This was verified on 2026-12-04 with open-source 1.19.11 (the base of Isovalent 1.19): GatewayClass Accepted, Gateway Programmed, HTTPRoute served 20/20 with a 10/10 backend split. So with `gatewayAPI.enabled` and `GatewayAPI` approved, expect GatewayClass `cilium` Accepted and `G01`–`G07` to run. If the operator still logs `Required GatewayAPI resources are not found`, `P06` names the missing kinds: report it, with `oc get crd | grep gateway.networking.k8s.io`. The admission-policy rule from item 1 applies here too.
-11. **Monitoring:** the agent dashboard's policy-change failures panel stays empty on 1.19 (it filters on 1.20's `outcome="failure"`; 1.19 reports `outcome="fail"`). `M09` accepts empty panels, so nothing fails; just don't read an empty panel there as "no policy failures" (query `cilium_policy_change_total{outcome="fail"}` instead).
+12. **Enterprise feature gates.** Isovalent grades features; with the default `enterprise.featureGate.strict: true` the agent and operator **refuse to start** when a non-Stable feature is enabled without approval. The kit uses three: `L2Announcement` (Beta), `IngressController` and `GatewayAPI` (Limited). If the humans got them approved, they are listed in the CiliumConfig (`P10` prints the list). If they disabled one instead, the matching suite SKIPs (`lb-l2`, Ingress `I00`, Gateway `G00`). That is a decision, not a failure. Never add to `approved` or set `strict: false` yourself.
+13. **Gateway API works with Isovalent 1.19 on OpenShift 4.22** (unlike open-source 1.20, item 1). Cilium 1.19 requires GatewayClass/Gateway/HTTPRoute/GRPCRoute v1 and ReferenceGrant v1beta1, and TLSRoute is optional; all are in the Gateway API v1.4.1 standard CRDs that OpenShift 4.22 installs. This was verified on 2026-12-04 with open-source 1.19.11 (the base of Isovalent 1.19): GatewayClass Accepted, Gateway Programmed, HTTPRoute served 20/20 with a 10/10 backend split. So with `gatewayAPI.enabled` and `GatewayAPI` approved, expect GatewayClass `cilium` Accepted and `G01`–`G07` to run. If the operator still logs `Required GatewayAPI resources are not found`, `P06` names the missing kinds: report it, with `oc get crd | grep gateway.networking.k8s.io`. The admission-policy rule from item 1 applies here too.
+14. **Monitoring:** the agent dashboard's policy-change failures panel stays empty on 1.19 (it filters on 1.20's `outcome="failure"`; 1.19 reports `outcome="fail"`). `M09` accepts empty panels, so nothing fails; just don't read an empty panel there as "no policy failures" (query `cilium_policy_change_total{outcome="fail"}` instead).
 
 ## 6. Report back to the human
 

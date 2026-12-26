@@ -39,7 +39,7 @@ Both share the E2E suite (`e2e/`, preflight `P10` tells them apart), the monitor
 ├── e2e/                           END-TO-END VERIFICATION, both products (start with AGENTS.md)
 │   ├── run.sh                         runner: list | preflight | <suite> | all | report | teardown
 │   ├── config.env.example             every setting (copy to config.env)
-│   ├── suites/                        00-preflight … 80-perf, one file per suite
+│   ├── suites/                        00-preflight … 90-disruption, one file per suite
 │   ├── lib/                           shared bash + python helper
 │   └── tools/                         collect-debug.sh, gen-catalog.py, ovn-migration-inventory.sh
 ├── monitoring/                    Grafana dashboards (official, from the chart), ServiceMonitors, Grafana installer
@@ -109,6 +109,10 @@ export RUN_ID=$(date +%Y%m%d)-e2e
 ./e2e/run.sh teardown
 ```
 The suites need only `oc`, bash 4.4+, python3 and curl on the bastion, plus the mirrored images. The connectivity and perf tests also use `packages/cilium`.
+
+Two optional suites go further, and both need a human's go-ahead (`AGENTS.md`, rule 2):
+- `./e2e/run.sh conformance` runs OpenShift's own network conformance tests (`openshift-tests`, suite `openshift/network/third-party`) in a pod in the cluster. A first run without `CONFORMANCE_IMAGE_REPO` writes the list of test images to mirror (about 235 MB).
+- `ALLOW_DISRUPTIVE=1 ./e2e/run.sh disruption` keeps traffic running while it restarts the Cilium agents and operator and drains a node (and reboots it, with `DISRUPT_REBOOT=1`).
 
 ## Phase 5: monitoring
 The values file enables Cilium, Hubble and Envoy metrics.

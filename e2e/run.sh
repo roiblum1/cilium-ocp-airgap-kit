@@ -3,7 +3,7 @@
 #
 #   ./e2e/run.sh list                 show suites
 #   ./e2e/run.sh preflight            always run this first
-#   ./e2e/run.sh all                  every suite except perf, in order
+#   ./e2e/run.sh all                  every suite except perf, conformance and disruption, in order
 #   ./e2e/run.sh churn netpol         selected suites (names or numbers)
 #   ./e2e/run.sh report               rebuild results/<RUN_ID>/report.md
 #   ./e2e/run.sh teardown             delete everything the suites created (namespaces, pools, BGP objects, node labels)
@@ -30,6 +30,8 @@ SUITES=(
   "60-lb-bgp|lb-bgp|LoadBalancer via BGP: sessions, advertisements, reachability, ECMP, failover"
   "70-ingress-gateway|gateway|Cilium Ingress (Envoy) and Gateway API routes, TLS, splits, rewrites"
   "80-perf|perf|cilium connectivity perf (throughput/latency), optional"
+  "85-conformance|conformance|OpenShift conformance: openshift-tests from the release (default suite openshift/network/third-party), optional"
+  "90-disruption|disruption|agent/operator restart, node drain (+ reboot), watch during an upgrade, all with traffic; ALLOW_DISRUPTIVE=1, optional"
 )
 
 usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; echo; list; }

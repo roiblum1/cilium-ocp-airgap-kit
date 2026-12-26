@@ -120,10 +120,40 @@ Every "blocked" expectation is checked via both the ClusterIP and the pod IP.
 | Cilium Ingress | Path routing, host routing, unknown host → 404, TLS termination, HTTP→HTTPS redirect on TLS hosts, Envoy balancing, default-deny blocks Envoy until `fromEntities: [ingress]` |
 | Gateway API (any GatewayClass; `cilium` when Accepted) | Gateway Programmed with an address from an LB pool; HTTPRoute Accepted/ResolvedRefs; path + header matches; unmatched → 404; **80/20 weighted split within ±10 points**; request/response header modifiers; URL rewrite; redirect 301; HTTPS listener; cross-namespace backend refused without and allowed with a ReferenceGrant |
 
-On OpenShift 4.22 with open-source Cilium 1.20, `G00` is **SKIP by design**: its Gateway API controller cannot run there (see `AGENTS.md` §5, item 1). Isovalent 1.19 does run on 4.22's CRDs, so there `G01`–`G07` are expected to run once `GatewayAPI` is approved (item 10). The same G-tests can target OpenShift's own Gateway implementation with `GATEWAY_CLASS=<name>`.
+On OpenShift 4.22 with open-source Cilium 1.20, `G00` is **SKIP by design**: its Gateway API controller cannot run there (see `AGENTS.md` §5, item 1). Isovalent 1.19 does run on 4.22's CRDs, so there `G01`–`G07` are expected to run once `GatewayAPI` is approved (item 13). The same G-tests can target OpenShift's own Gateway implementation with `GATEWAY_CLASS=<name>`.
 
 ### 11. Performance (optional): `perf` (F01)
 `cilium connectivity perf`: netperf TCP_RR, TCP_CRR and TCP_STREAM (single and multi-stream), pod-to-pod and host-to-host, same node and across nodes. JSON results in artifacts.
+
+### 12. OpenShift conformance (optional): `conformance` (X00–X03)
+OpenShift's own test binary, `openshift-tests` from the release's `tests` image, run in a pod inside the cluster (cluster-admin service account, labelled ClusterRoleBinding). The default suite is `openshift/network/third-party`, the network suite meant for third-party CNI plugins: on OpenShift 5.0.6 that is **77 `[sig-network]` tests** (DNS, Services incl. session affinity and NodePort, EndpointSlices, Netpol, HostPort, Proxy, pod networking). `CONFORMANCE_SUITE=openshift/conformance/parallel` runs the much larger general suite.
+
+| ID | Pass criteria |
+|---|---|
+| X00 | INFO: tests image, network type, number of IDMS/ICSP mirror rules and extra CA certificates handed to the pod. SKIP when not OpenShift or the tests image can't be found (`CONFORMANCE_IMAGE`) |
+| X01 | The runner pod starts and `openshift-tests run --dry-run` lists the suite's tests. INFO lines name every disconnected workaround the pod needed (`AGENTS.md` §5, item 9) |
+| X02 | `openshift-tests run` completes with rc 0 within `CONFORMANCE_TIMEOUT`. INFO: passed/failed/flaky/skipped from the JUnit files, which also hold openshift-tests' monitor and invariant tests (about 1,900 entries for the network suite; a test that failed and then passed on retry counts as flaky) |
+| X03 | The network verdict: no `[sig-network]` / `[sig-network-edge]` test failed; the detail gives the count |
+
+**Test images (disconnected).** The tests pull their images from `--from-repository` (default `quay.io/openshift/community-e2e-images`). Mirror them once:
+1. Run `./e2e/run.sh conformance` with `CONFORMANCE_IMAGE_REPO` empty. The pod lists the tests and writes the mirror lists, then the suite SKIPs `X02`: `artifacts/conformance/images.txt` (all images of every OpenShift suite, about 53, several GB) and `images-network.txt` (the 10 the network suite uses: agnhost, the DNS test image, busybox, nginx, pause; **about 235 MB** for linux/amd64). The suite adds the Kubernetes test images that `openshift-tests images` leaves out (on 5.0.6 `pause:3.10.2`, which "Service endpoints latency" needs).
+2. On the connected side: `oc image mirror --filter-by-os=linux/amd64 -f images-network.txt` (or to a directory with `--dir`, carried over, then `--from-dir`). The destination repository is `$REGISTRY/openshift/community-e2e-images` unless you edit the file.
+3. Set `CONFORMANCE_IMAGE_REPO` to that repository and run the suite again.
+The tests image itself is part of the release payload, so it is already mirrored. On a hosted cluster (no CVO in the guest) the suite asks the registry for it with `oc adm release info`; if the bastion can't do that, set `CONFORMANCE_IMAGE`.
+
+### 13. Disruption (optional, `ALLOW_DISRUPTIVE=1`): `disruption` (D00–D06)
+Traffic keeps running while Cilium and the nodes are disturbed. A web Deployment (2 pods per node, at least 4), a client DaemonSet and a PDB live in `cil-e2e-disrupt`.
+
+| ID | What | Pass criteria |
+|---|---|---|
+| D01 | Delete each node's Cilium agent pod in turn while every client loads the ClusterIP for `DISRUPT_LOAD_SECONDS` | PASS: 0 failed requests; WARN: recovered with some failures; FAIL: no recovery. New agent Ready |
+| D02 | Delete the Cilium operator pods while the web Deployment scales up | Operator back Ready; the new backends get traffic (every backend reached) |
+| D03 | `oc adm drain` one worker (`DISRUPT_NODE`, default: the first worker that isn't a control-plane node) while a client on another node loads the Service for `DISRUPT_DRAIN_LOAD_SECONDS` | Drain completes (no `--force`); web pods moved off; traffic verdict as D01 |
+| D04 | With `DISRUPT_REBOOT=1`: reboot the drained node (`oc debug node/… -- chroot /host systemctl reboot`) | Node goes NotReady, comes back Ready within `DISRUPT_REBOOT_TIMEOUT`, agent Ready, `cilium-dbg status --brief` OK, pod CIDR unchanged |
+| D05 | Uncordon; client on the node and a backend pinned to it | 20/20 requests each way |
+| D06 | With `DISRUPT_WATCH_MINUTES>0`: watch the cluster while a human runs an upgrade or MachineConfig rollout | No failed requests during the window (node states logged) |
+
+The suite always uncordons the node on exit. Run it only with a human's approval (`AGENTS.md` rule 2).
 
 ## Benchmarks the report collects (`metrics.tsv`)
 - **Churn:** burst create/delete wall time, pods/s, and p50/p90/p99/max for create→scheduled, scheduled→network-ready, scheduled→container-start, create→ready (burst, soak, Job pods, StatefulSet)
@@ -211,7 +241,7 @@ Not run anywhere yet, so the real cluster is the first time:
 ## Not covered: known gaps
 - IPv6 / dual-stack, transparent encryption (WireGuard/IPsec), Egress Gateway, ClusterMesh, BGP pod-CIDR advertisement (native routing), Bandwidth Manager, host firewall: not enabled in this kit.
 - Multus secondary networks (macvlan/SR-IOV) next to Cilium.
-- Node reboot / drain / MachineConfig rollout, OpenShift upgrade and Cilium upgrade with traffic running.
+- OpenShift upgrades, MachineConfig rollouts and Cilium upgrades with traffic running are not driven by the kit: `disruption` `D06` only watches while a human runs them. Node drain and reboot are covered by `D03`/`D04`.
 - Scale beyond the lab and long soaks (hours). Turn up `CHURN_*`, `DENSITY_PODS_PER_NODE`, `SVC_COUNT`, `CHURN_CYCLES` to stretch it.
 - GRPCRoute, TLSRoute, TCPRoute/UDPRoute, BackendTLSPolicy; Hubble UI.
 - Real Cisco ACI. BGP was validated against an FRR router with dynamic neighbors and ECMP. The leaf side is described in `aci-bgp-and-l2.md` and checked on the real fabric by `lb-bgp` (plus `BGP_PEER_SHOW`).

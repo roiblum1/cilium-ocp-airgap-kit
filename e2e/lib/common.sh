@@ -144,12 +144,15 @@ declare -A UPSTREAM_IMG=(
   [echo]=gcr.io/k8s-staging-gateway-api/echo-advanced:v20251204-v1.4.1
   [curl]=quay.io/cilium/alpine-curl:v1.10.0
   [busybox]=docker.io/library/busybox:1.38.0
-  [netperf]=quay.io/cilium/network-perf:3.22-1793546159-db4fb5f
+  [netperf]=quay.io/cilium/network-perf:3.22-1793546159-db4fb5f   # cilium-cli v0.20.3 default (mirror/imageset-cilium.yaml)
   [frr]=quay.io/frrouting/frr:10.7.1
 )
+# Isovalent cilium-cli v0.20.3-cee.2 defaults to another network-perf build; isovalent/mirror/ mirrors that one
+NETPERF_IMG_CEE=quay.io/cilium/network-perf:3.22-1794819128-b4d02ac
 # img <echo|curl|busybox|netperf|frr>
 img() {
   local n=$1 ov up; ov="IMG_${n^^}"; up=${UPSTREAM_IMG[$n]}
+  [[ $n == netperf && ${CILIUM_VERSION:-} == *-cee* ]] && up=$NETPERF_IMG_CEE
   if [[ -n ${!ov:-} ]]; then echo "${!ov}"
   elif [[ -n $REGISTRY ]]; then echo "${REGISTRY%/}/${up#*/}"
   else echo "$up"; fi

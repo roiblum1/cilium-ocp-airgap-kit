@@ -37,6 +37,10 @@ hubble :9965        ─┘
 
 Hubble **DNS** and **HTTP** metrics only count flows that go through Cilium's DNS proxy or L7 proxy, i.e. pods selected by a CiliumNetworkPolicy with a `dns` or `http` rule. Without such policies those two dashboards stay empty. That is expected, not a defect.
 
+## Isovalent Networking for Kubernetes 1.19
+
+The enterprise chart (`isovalent/`) creates the same metrics Services, so `install.sh scrape`, `install.sh grafana` and `./e2e/run.sh monitoring` work unchanged; metrics are enabled in `isovalent/deploy/ciliumconfig-ocp422.yaml`. Isovalent's 1.19 chart ships the same six dashboards with one query difference: in `cilium-dashboard.json`, the policy-change failures panel filters on `outcome="failure"` (1.20) where 1.19 reports `outcome="fail"`. On 1.19 that panel stays empty unless you change the value. Label the `cilium` namespace with `openshift.io/cluster-monitoring=true` if Isovalent's bundle doesn't.
+
 ## Validation
 
 All of this was run end to end on a 3-node minikube with Cilium 1.20.5 (same values, upstream images):

@@ -1,6 +1,6 @@
 # What the E2E suite tests
 
-`e2e/run.sh` verifies open-source **Cilium 1.20.x as the CNI of OpenShift 4.22 and 5.0** (UPI, disconnected), from node health to north-south L7. This page covers:
+`e2e/run.sh` verifies open-source **Cilium 1.20.x as the CNI of OpenShift 4.22 and 5.0** (UPI, disconnected), and **Isovalent Networking for Kubernetes 1.19** (`isovalent/`), from node health to north-south L7. The suite is the same for both; it reads what the cluster runs and adapts (enterprise is open-source Cilium plus enterprise features; preflight `P10` reports the distribution). This page covers:
 - what each suite checks and how it decides PASS/FAIL
 - where the suite itself was validated
 - what is **not** covered
@@ -120,7 +120,7 @@ Every "blocked" expectation is checked via both the ClusterIP and the pod IP.
 | Cilium Ingress | Path routing, host routing, unknown host → 404, TLS termination, HTTP→HTTPS redirect on TLS hosts, Envoy balancing, default-deny blocks Envoy until `fromEntities: [ingress]` |
 | Gateway API (any GatewayClass; `cilium` when Accepted) | Gateway Programmed with an address from an LB pool; HTTPRoute Accepted/ResolvedRefs; path + header matches; unmatched → 404; **80/20 weighted split within ±10 points**; request/response header modifiers; URL rewrite; redirect 301; HTTPS listener; cross-namespace backend refused without and allowed with a ReferenceGrant |
 
-On OpenShift 4.22, `G00` is **SKIP by design**: Cilium's Gateway API controller cannot run there (see `AGENTS.md` §5.1). The same G-tests can target OpenShift's own Gateway implementation with `GATEWAY_CLASS=<name>`.
+On OpenShift 4.22 with open-source Cilium 1.20, `G00` is **SKIP by design**: its Gateway API controller cannot run there (see `AGENTS.md` §5, item 1). Isovalent 1.19 does run on 4.22's CRDs, so there `G01`–`G07` are expected to run once `GatewayAPI` is approved (item 10). The same G-tests can target OpenShift's own Gateway implementation with `GATEWAY_CLASS=<name>`.
 
 ### 11. Performance (optional): `perf` (F01)
 `cilium connectivity perf`: netperf TCP_RR, TCP_CRR and TCP_STREAM (single and multi-stream), pod-to-pod and host-to-host, same node and across nodes. JSON results in artifacts.
@@ -180,7 +180,19 @@ Final regression of preflight → gateway after all fixes: **145 PASS, 0 FAIL**,
 
 Kit bugs found by this run and fixed in the same commit: `H09` on OpenShift needs the privileged SCC in `cilium-test-ccnp1/2` as well (cilium-cli v0.20); `R02` must wait for the edge route like `R01` does; `KEEP_NS=1 ./e2e/run.sh <suite>` was overridden by `config.env`.
 
+**D. Isovalent variant, `isovalent/` (2026-12-04).** Without a subscription bundle, only the parts that don't need one:
+
+| What | How | Result |
+|---|---|---|
+| `isovalent/deploy/render-isovalent-manifests.sh` | 9 cases in a UBI9 container against a stand-in bundle shaped like Isovalent's (namespace, CRD, `clife-controller-manager` Deployment pinned by digest, sample CiliumConfig) | refuses: gates not approved, no digest mirror, a repo without a mirror, a tag-only image, CiliumConfig name mismatch, wrong networkType, a second run; renders with registry-level or per-repository mirrors and fills `k8sServiceHost` |
+| `isovalent/deploy/ciliumconfig.py` gate check | approved inline / as a block list / one missing, `strict: false`, `minimumMaturity: Limited` | matches the chart's `enterprise_features_validate.yaml` rules |
+| `isovalent/deploy/inspect-clife-image.sh` | against the public operator image `quay.io/isovalent/clife:v1.19.3-pre.1` | reads chart 1.19.3-pre.1, 18 default images, 36 gated features; the gate check uses the extracted levels |
+| imageset | Red Hat certified catalog API (`clife.v1.19.11-cee.1` relatedImages), `skopeo list-tags` | operator package and image digests are real |
+| **Gateway API on 1.19 with OpenShift 4.22's CRDs** | minikube (Kubernetes 1.37, no kube-proxy), open-source Cilium **1.19.11** (commit `0ea77482`, the base of Isovalent 1.19), Gateway API **v1.4.1 standard** CRDs only (what 4.22 installs), `gatewayAPI.enabled` | operator accepted the CRDs (no "Required GatewayAPI resources are not found"); GatewayClass `cilium` Accepted; Gateway Programmed with an LB-IPAM address; HTTPRoute Accepted/ResolvedRefs; **20/20 HTTP 200**, backend split **10/10**, RequestHeaderModifier applied, unmatched path 404. Not run: Isovalent's build, OpenShift's CRD annotations/admission policy (they don't change the schema) |
+| dashboards / monitoring | enterprise chart vs open-source chart | same metrics Services and ServiceMonitor names; the 1.19 chart's dashboards match the 1.20 ones except one query (1.19 uses `outcome="fail"` where 1.20 uses `"failure"`) |
+
 Not run anywhere yet, so the real cluster is the first time:
+- Isovalent Networking for Kubernetes itself (any image from `containers.isovalent.com`, the real OpenShift bundle, the `clife` operator reconciling the kit's CiliumConfig, `P10`)
 - `lb-l2` and `lb-bgp` on OpenShift, and real ACI BGP and ARP behaviour
 - the OpenShift platform-monitoring path (ServiceMonitors, Thanos datasource, Route): `monitoring` `M04`–`M09`
 - Cilium Gateway API on OpenShift 5.0 (v1.5.1 CRDs)

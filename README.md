@@ -1,20 +1,19 @@
-# Cilium 1.20.6 (OSS) on OpenShift 5.0 / 4.22, UPI or single-node, air-gapped: lab kit
+# Cilium on air-gapped OpenShift: lab kit (open-source 1.20.6, or Isovalent 1.19)
 
-Install open-source Cilium as the CNI of a disconnected OpenShift cluster (UPI: VMs first, bare metal added later; or single-node OpenShift plus bare-metal workers), then verify it end to end and monitor it.
+Install Cilium as the CNI of a disconnected OpenShift cluster (UPI: VMs first, bare metal added later; single-node OpenShift plus bare-metal workers; or a hosted cluster), then verify it end to end and monitor it. This README is the open-source install; the Isovalent install is in [`isovalent/README.md`](isovalent/README.md).
 
 **Targets:** OpenShift 5.0 (Kubernetes 1.36, RHCOS 10) is the default; render checks pass on 5.0.6. OpenShift 4.22 (Kubernetes 1.35) still works: add `KUBE_VERSION=1.35.0` to the deploy scripts.
 
 Open-source Cilium has no maintained OpenShift packaging past 1.15 (`isovalent/olm-for-cilium` stops at 1.15.1). This kit renders the upstream chart as day-0 manifests, the way that OLM package did. Neither Red Hat nor Isovalent supports this setup.
 
-## Branches
+## Two products, one repository
 
-| Branch | Cilium | Use it when |
+| Product | Where | Use it when |
 |---|---|---|
-| `open-source` (same as `main`) | open-source Cilium 1.20.5 for OpenShift 4.22, rendered from the upstream Helm chart | no subscription; community support only |
-| `ocp-5.0` | open-source Cilium 1.20.6 for OpenShift 5.0 (and 4.22), plus a single-node overlay | same as `open-source`, on OpenShift 5.0 or SNO |
-| `isovalent` | Isovalent Networking for Kubernetes 1.19.11-cee.1 (enterprise Cilium, Red Hat certified, installed by Isovalent's `clife` operator) | you have an Isovalent subscription |
+| **Open-source Cilium 1.20.6** for OpenShift 5.0 and 4.22 (UPI, single-node, hosted clusters), rendered from the upstream Helm chart | this README, top-level `deploy/`, `mirror/`, `packages/` | no subscription; community support only |
+| **Isovalent Networking for Kubernetes 1.19.11-cee.1** (enterprise Cilium, Red Hat certified, installed by Isovalent's `clife` operator) for OpenShift 4.22 | [`isovalent/README.md`](isovalent/README.md), everything under `isovalent/` | you have an Isovalent subscription |
 
-Both branches share the E2E suite, the monitoring setup and the ACI guide. `git checkout isovalent` switches the whole kit.
+Both share the E2E suite (`e2e/`, preflight `P10` tells them apart), the monitoring setup, the ACI guide and the other docs. The older `open-source`, `ocp-5.0` and `isovalent` branches are kept for reference but are no longer updated; `main` has everything.
 
 ## Repository layout
 
@@ -36,12 +35,13 @@ Both branches share the E2E suite, the monitoring setup and the ACI guide. `git 
 │   ├── phase2-l2-lb-test.yaml         L2 announcements (VM workers)
 │   ├── phase3-bgp-lb-test.yaml        BGP (bare-metal workers)
 │   └── hosted-cluster-values.yaml     overlay for a HyperShift hosted cluster (docs/hosted-clusters.md)
-├── e2e/                           END-TO-END VERIFICATION (start with AGENTS.md)
+├── isovalent/                     THE ISOVALENT VARIANT (own README, deploy/, mirror/, packages/, docs/subscription.md)
+├── e2e/                           END-TO-END VERIFICATION, both products (start with AGENTS.md)
 │   ├── run.sh                         runner: list | preflight | <suite> | all | report | teardown
 │   ├── config.env.example             every setting (copy to config.env)
 │   ├── suites/                        00-preflight … 80-perf, one file per suite
 │   ├── lib/                           shared bash + python helper
-│   └── tools/                         collect-debug.sh, gen-catalog.py
+│   └── tools/                         collect-debug.sh, gen-catalog.py, ovn-migration-inventory.sh
 ├── monitoring/                    Grafana dashboards (official, from the chart), ServiceMonitors, Grafana installer
 └── docs/
     ├── test-coverage.md               what is tested, pass criteria, where validated, known gaps
@@ -49,7 +49,9 @@ Both branches share the E2E suite, the monitoring setup and the ACI guide. `git 
     ├── e2e-checks.md                  every check ID (generated)
     ├── aci-bgp-and-l2.md              Cisco ACI config for BGP from bare metal and for L2-announced VIPs
     ├── hosted-clusters.md             Cilium in a hosted cluster (MCE / HyperShift, Agent platform, disconnected)
-    └── upstream/cilium-1.20.5/        offline copy of the Cilium 1.20.5 documentation (sources; valid for the 1.20.6 patch release)
+    ├── migration.md                   OVN-Kubernetes → Isovalent, open-source Cilium → Isovalent
+    ├── build-offline-html.sh          builds the docs below into an offline HTML site
+    └── upstream/                      offline open-source Cilium docs: cilium-1.20.5/ (valid for 1.20.6), cilium-1.19.11/ (base of Isovalent 1.19)
 ```
 
 **Carry across the gap:** the `oc-mirror` archive plus this repository. Everything that is not a container image is already in `packages/`.
@@ -117,7 +119,7 @@ The values file enables Cilium, Hubble and Envoy metrics.
 Details are in `monitoring/README.md`.
 
 ## Gotchas
-- **Gateway API:** Cilium 1.20's Gateway API controller needs Gateway API CRDs v1.6.1 or newer. OpenShift 4.22 ships v1.4.1 (5.0 not re-checked yet) and its admission policy blocks replacing them, so the values keep `gatewayAPI.enabled: false` and enable **Cilium Ingress** (same Envoy) instead. See `AGENTS.md`, "Known limitations".
+- **Gateway API:** Cilium 1.20's Gateway API controller needs Gateway API CRDs v1.6.1 or newer. OpenShift 4.22 ships v1.4.1 (5.0 ships v1.5.1, not tested with Cilium yet) and its admission policy blocks replacing them, so the values keep `gatewayAPI.enabled: false` and enable **Cilium Ingress** (same Envoy) instead. Isovalent 1.19 accepts 4.22's v1.4.1 (`isovalent/README.md`). See `AGENTS.md`, "Known limitations".
 - **Firewall between the VM and bare-metal segments:** UDP 8472 (VXLAN), TCP 4240 (health) plus ICMP, TCP 4244 (Hubble), TCP 9962-9965 (metrics), and TCP 179 from the bare-metal nodes to the leaves. The full contract list is in `docs/aci-bgp-and-l2.md` §3.4.
 - **MTU:** keep `MTU` in the values file at the lowest underlay MTU of both segments. If the VMs run at 1500 and the bare metal at 9000 and you let Cilium auto-detect, large pod packets between the two segments get dropped.
 - **NSX segments:** if the VMs sit on NSX segments, the IP Discovery/SpoofGuard profile can drop ARP replies for the L2 VIPs. Raise the ARP binding limit or exempt the pool range.

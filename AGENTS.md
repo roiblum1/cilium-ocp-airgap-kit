@@ -1,6 +1,10 @@
 # AGENTS.md: run the Cilium E2E verification
 
-You are an agent on the **bastion of a disconnected OpenShift 5.0 (or 4.22) cluster** that runs **open-source Cilium 1.20.6** as its CNI. It was installed with this kit; see `README.md`.
+You are an agent on the **bastion of a disconnected OpenShift 5.0 (or 4.22) cluster** that runs Cilium as its CNI, installed with this kit. It is one of two products:
+- **open-source Cilium 1.20.6**, from the kit at the top of the repository (`README.md`);
+- **Isovalent Networking for Kubernetes 1.19.11-cee.1** (Isovalent's enterprise Cilium, managed by the `clife` operator through a `CiliumConfig`), from `isovalent/` (`isovalent/README.md`).
+
+Preflight `P10` tells you which one you are on. The suites are the same for both; where they differ, this file says so.
 
 Your job is to **verify the cluster end to end with `e2e/run.sh` and give the humans an accurate report**. You run tests, collect evidence and explain the results. You do not redesign the cluster.
 
@@ -13,7 +17,7 @@ Your job is to **verify the cluster end to end with `e2e/run.sh` and give the hu
 
    `./e2e/run.sh teardown` removes all of it.
 2. **Stop and ask a human before you:**
-   - change Cilium's configuration (`cilium-config`, Helm values, `deploy/day2-apply-cilium.sh --apply`)
+   - change Cilium's configuration (`cilium-config`, Helm values, `deploy/day2-apply-cilium.sh --apply`; on Isovalent the `CiliumConfig` and `isovalent/deploy/day2-apply-ciliumconfig.sh --apply`), including adding anything to `enterprise.featureGate.approved` or setting `strict: false` (approvals come from Isovalent, through a human)
    - run `monitoring/install.sh` (ServiceMonitors, Grafana, a ClusterRoleBinding)
    - change CNO / `network.operator` / `network.config`
    - edit or delete anything you did not create
@@ -31,6 +35,8 @@ oc whoami && oc auth can-i '*' '*' -A          # must print "yes" (cluster-admin
 bash --version | head -1                         # >= 4.4 (RHEL 9: 5.1)
 python3 --version; curl --version | head -1; openssl version
 ./packages/unpack.sh      # verifies sha256 and unpacks helm, cilium CLI, hubble (committed in the repo)
+# Isovalent instead: Isovalent's cilium CLI and hubble, then point the suites at them
+./isovalent/packages/unpack.sh && export PKG=$PWD/isovalent/packages
 ```
 If they live elsewhere: `export PKG=/path/to/packages`, or point at the binary with `export CILIUM_CLI=/path/to/cilium`.
 
@@ -43,7 +49,7 @@ Fill it in. Things you can discover yourself:
 
 | Variable | How to find it |
 |---|---|
-| `REGISTRY` | `oc -n cilium get ds cilium -o jsonpath='{.spec.template.spec.containers[0].image}'`, then take everything before `/cilium/cilium`. **Confirm with a human.** |
+| `REGISTRY` | Open-source: `oc -n cilium get ds cilium -o jsonpath='{.spec.template.spec.containers[0].image}'`, then take everything before `/cilium/cilium`. Isovalent: the Cilium pods won't tell you (they pull `containers.isovalent.com/...@sha256` through digest mirrors); the test images sit under the mirror of `containers.isovalent.com/cilium-ubi` minus `/cilium-ubi` in `oc get imagedigestmirrorset -o yaml`. **Confirm with a human.** |
 | `L2_NODES` | The VM workers: `oc get nodes -l node-role.kubernetes.io/worker -o wide`. Leave it empty to use all workers. |
 | `BGP_NODES` | Bare-metal node names. Usually they are the ones added later with `oc adm node-image`. Confirm with a human. |
 | `EXT_SH` | Keep `bash -c` if the bastion can reach the VIPs (L2: same VM segment or routed; BGP: routed through the fabric). |
@@ -106,10 +112,11 @@ Exit code: 0 = no FAIL, 1 = at least one FAIL, 2 = could not run (config/tooling
 | lb-l2 | `oc -n cilium get leases | grep l2announce`, `oc get ciliumloadbalancerippools -o yaml` (conflicts), ARP from the bastion (`arping -I <if> <vip>`), fabric settings in `docs/aci-bgp-and-l2.md` §4 |
 | lb-bgp | `oc get ciliumbgpnodeconfigs -o yaml`, `cilium-dbg bgp peers`, `cilium-dbg bgp routes advertised ipv4 unicast`, `docs/aci-bgp-and-l2.md` §6 |
 | gateway | `oc -n cilium logs deploy/cilium-operator | grep -i -E 'gateway|ingress'`, `oc -n cilium logs ds/cilium-envoy`, `oc get ingress,gateway,httproute -A -o yaml` (status conditions) |
+| any, on Isovalent | `oc -n cilium get ciliumconfig -o yaml` (status conditions), `oc -n cilium logs deploy/clife-controller-manager` (reconcile errors), agent logs `grep -i 'feature'` (feature-gate refusals) |
 
 ## 5. Known limitations: expected results, don't "fix" them
 
-1. **Cilium Gateway API does not run on OpenShift 4.22** (`G00` SKIP, preflight `P06` WARN). Cilium 1.20 requires Gateway API CRDs **≥ v1.6.1** (TLSRoute v1, ReferenceGrant v1). OpenShift 4.22 ships **v1.4.1 standard** and its admission policy `openshift-ingress-operator-gatewayapi-crd-admission` blocks anyone but the Ingress Operator from creating or changing *any* `gateway.networking.k8s.io` CRD. The operator logs `Required GatewayAPI resources are not found` and disables the feature. This was reproduced on minikube with the exact CRDs copied from an OpenShift 4.22.23 cluster.
+1. **Open-source Cilium 1.20: Gateway API does not run on OpenShift 4.22** (`G00` SKIP, preflight `P06` WARN). Cilium 1.20 requires Gateway API CRDs **≥ v1.6.1** (TLSRoute v1, ReferenceGrant v1). OpenShift 4.22 ships **v1.4.1 standard** and its admission policy `openshift-ingress-operator-gatewayapi-crd-admission` blocks anyone but the Ingress Operator from creating or changing *any* `gateway.networking.k8s.io` CRD. The operator logs `Required GatewayAPI resources are not found` and disables the feature. This was reproduced on minikube with the exact CRDs copied from an OpenShift 4.22.23 cluster.
    - Envoy-based ingress that **does** work: **Cilium Ingress** (suite 70, part A, `I01`–`I05`).
    - Gateway API on this cluster: OpenShift's own implementation (Ingress Operator + OpenShift Service Mesh 3, Istio/Envoy; it needs that operator mirrored). Create its GatewayClass (a human decision), then run `GATEWAY_CLASS=<name> ./e2e/run.sh gateway` to apply the same route tests (`G01`–`G07`) to it.
    - Do **not** disable the admission policy or install other Gateway API CRDs.
@@ -122,15 +129,22 @@ Exit code: 0 = no FAIL, 1 = at least one FAIL, 2 = could not run (config/tooling
 7. `cilium connectivity test` skips its "world" tests unless `CT_EXTERNAL_*` point at internal targets.
 8. **`H09` fails only on `check-log-errors`.** That test scans each Cilium pod's *whole* log and fails on errors logged before the run too: the `[=] ... check-log-errors` section of `artifacts/connectivity-test.log` lists them. Compare their timestamps with the run's start and with `oc get clusterversion version -o jsonpath='{.status.history[-1].completionTime}'`. If every flagged line, and the last restart of any pod it names, predates the run (typically the cluster installation, when the API was still coming up), report H09 as "connectivity tests all pass; check-log-errors flags install-time logs" with that evidence. Logs from during the run are a real finding. Either way, don't restart Cilium pods to clear the logs; that is a human decision. Seen on OpenShift 5.0.6 (`docs/validation/2026-12-26-openshift-5.0.6-cilium-1.20.6/`).
 
+
+### Isovalent only
+
+9. **Enterprise feature gates.** Isovalent grades features; with the default `enterprise.featureGate.strict: true` the agent and operator **refuse to start** when a non-Stable feature is enabled without approval. The kit uses three: `L2Announcement` (Beta), `IngressController` and `GatewayAPI` (Limited). If the humans got them approved, they are listed in the CiliumConfig (`P10` prints the list). If they disabled one instead, the matching suite SKIPs (`lb-l2`, Ingress `I00`, Gateway `G00`). That is a decision, not a failure. Never add to `approved` or set `strict: false` yourself.
+10. **Gateway API works with Isovalent 1.19 on OpenShift 4.22** (unlike open-source 1.20, item 1). Cilium 1.19 requires GatewayClass/Gateway/HTTPRoute/GRPCRoute v1 and ReferenceGrant v1beta1, and TLSRoute is optional; all are in the Gateway API v1.4.1 standard CRDs that OpenShift 4.22 installs. This was verified on 2026-12-04 with open-source 1.19.11 (the base of Isovalent 1.19): GatewayClass Accepted, Gateway Programmed, HTTPRoute served 20/20 with a 10/10 backend split. So with `gatewayAPI.enabled` and `GatewayAPI` approved, expect GatewayClass `cilium` Accepted and `G01`–`G07` to run. If the operator still logs `Required GatewayAPI resources are not found`, `P06` names the missing kinds: report it, with `oc get crd | grep gateway.networking.k8s.io`. The admission-policy rule from item 1 applies here too.
+11. **Monitoring:** the agent dashboard's policy-change failures panel stays empty on 1.19 (it filters on 1.20's `outcome="failure"`; 1.19 reports `outcome="fail"`). `M09` accepts empty panels, so nothing fails; just don't read an empty panel there as "no policy failures" (query `cilium_policy_change_total{outcome="fail"}` instead).
+
 ## 6. Report back to the human
 
 Send `e2e/results/$RUN_ID/report.md`, the debug bundle(s), and a short summary in this shape:
 
 ```
-Cilium <ver> / OpenShift <ver> — E2E run <RUN_ID>
+Cilium <ver> (open-source or Isovalent, from P10) / OpenShift <ver> — E2E run <RUN_ID>
 Result: <n> PASS, <n> FAIL, <n> WARN, <n> SKIP
 Blocking failures: <ID — one line each, with your diagnosis and the evidence file>
-Known limitations hit: <G00 / R04 / ...>
+Known limitations hit: <G00 / R04 / ...>; Isovalent features disabled for lack of approval: <...>
 Key numbers: burst create <s> (<pods/s>), p99 scheduled→network-ready <s>, policy propagation <s>,
              L2 failover window <s>, BGP failover window <s>, ClusterIP max deviation <%>
 Not run / skipped and why: <...>
@@ -146,12 +160,17 @@ Needs a human: <ACI items, config values, approvals>
 | `e2e/suites/NN-*.sh` | one file per suite; IDs (C01, N06, …) match the report |
 | `e2e/lib/` | shared bash (`common.sh`, `lb.sh`) and the stats/report helper (`helpers.py`) |
 | `e2e/tools/collect-debug.sh` | read-only debug bundle |
+| `e2e/tools/ovn-migration-inventory.sh` | read-only: what an OVN-Kubernetes cluster uses that Cilium does not (before a migration, `docs/migration.md`) |
 | `packages/` | Helm chart + helm / cilium / hubble CLIs; run `./packages/unpack.sh` once |
 | `deploy/` | values, day-0 render, `day2-apply-cilium.sh` (**human approval required** for `--apply`) |
 | `monitoring/` | official Cilium/Hubble Grafana dashboards, ServiceMonitors, Grafana installer (**human approval required**) |
 | `examples/` | hand-run L2 / BGP LoadBalancer manifests (the suites create their own objects; don't apply these during a run) |
-| `mirror/` | connected-side files (imageset, package fetcher); nothing to run on the bastion |
+| `mirror/` | connected-side files (imageset, package fetcher, signature copier); nothing to run on the bastion |
+| `isovalent/` | the Isovalent variant: `deploy/` (the CiliumConfig, day-0 render, `day2-apply-ciliumconfig.sh`, **human approval required** for `--apply`; `inspect-clife-image.sh`, read-only), `mirror/`, `packages/` (Isovalent CLIs; `packages/bundle/` holds the subscription bundle, not in git), `docs/subscription.md` |
 | `docs/test-coverage.md` | what is tested, pass criteria, where it was validated, what is not covered |
 | `docs/e2e-checks.md` | catalog of every check ID (regenerate with `python3 e2e/tools/gen-catalog.py > docs/e2e-checks.md`) |
-| `docs/aci-bgp-and-l2.md` | what the network team configures in ACI for BGP and L2 VIPs |
-| `docs/upstream/cilium-1.20.5/` | offline Cilium documentation (source `.rst`) |
+| `docs/validation/` | results of runs on real clusters |
+| `docs/aci-bgp-and-l2.md` | what the network team configures in ACI for BGP and L2 VIPs (incl. Isovalent BGP/BFD) |
+| `docs/hosted-clusters.md` | Cilium in a HyperShift hosted cluster |
+| `docs/migration.md` | OVN-Kubernetes → Isovalent and open-source Cilium → Isovalent |
+| `docs/upstream/` | offline open-source Cilium documentation, 1.20.5 and 1.19.11 (source `.rst`; `docs/build-offline-html.sh` renders it). Isovalent's own docs are not in this public repo |

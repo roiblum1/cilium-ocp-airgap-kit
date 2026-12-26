@@ -140,4 +140,32 @@ ingress-gateway	I04	PASS	Envoy balances /v1 over both v1 pods	backends=2/2 reque
 ingress-gateway	I05	PASS	default-deny blocks Envoy -> backend	http 000
 ingress-gateway	I05	PASS	fromEntities: [ingress] lets Envoy through again	
 ingress-gateway	G00	SKIP	Gateway API	no usable GatewayClass: 'cilium' is missing/not Accepted (Cilium 1.20 needs Gateway API >= v1.6.1 CRDs; OpenShift 4.22 ships v1.4.1 — see AGENTS.md). Set GATEWAY_CLASS to test another implementation
-perf	F01	FAIL	cilium connectivity perf completed	rc=1 — see artifacts/perf/perf.log
+perf	F01	PASS	cilium connectivity perf completed	results: artifacts/perf/
+conformance	X00	INFO	tests image	quay.io/openshift-release-dev/ocp-v5.0-art-dev@sha256:6697a14b97f700484e5c414905dbbcb1d74e931fd95b710d3ecd237ece94ef2f
+conformance	X00	INFO	disconnected inputs	networkType=Other, 3 IDMS/ICSP mirror rules, 2 extra CA certificates, test images from registry.lab.example:5000/cil-e2e/community-e2e-images
+conformance	X01	INFO	openshift-tests workaround	trusted the cluster's extra registry CA (SSL_CERT_DIR)
+conformance	X01	INFO	openshift-tests workaround	rewrote image-references to the IDMS/ICSP mirrors
+conformance	X01	INFO	openshift-tests workaround	replaced ovn-kubernetes-tests-ext (panics without OVN-Kubernetes node annotations; networkType=Other) by an empty extension
+conformance	X01	PASS	openshift-tests lists the suite's tests	openshift/network/third-party: 77 tests
+conformance	X02	INFO	openshift-tests results	passed=1894 failed=6 flaky=24 skipped=40 in 12 min
+conformance	X02	FAIL	openshift-tests openshift/network/third-party completed without failures	rc=1 passed=1894 failed=6 flaky=24 skipped=40; first failures: [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability cleanup | [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability collection | [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability setup | [Monitor:legacy-test-framework-invariants-alerts][bz-apiserver-auth][invariant] alert/PodSecurityViolation should not be at or above info | [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] | [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy]
+conformance	X03	FAIL	no [sig-network] test failed	2 of 131 network tests failed: [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] | [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy]
+disruption	D00	PASS	test workload Ready	web x4 (PDB maxUnavailable 1), one client per node
+disruption	D01	PASS	agent on hc-worker-0 Ready again	14.31s
+disruption	D01	PASS	traffic from hc-worker-1 while the agent on hc-worker-0 restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}
+disruption	D01	PASS	traffic from hc-worker-0 while the agent on hc-worker-0 restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}
+disruption	D01	PASS	agent on hc-worker-1 Ready again	14.28s
+disruption	D01	PASS	traffic from hc-worker-1 while the agent on hc-worker-1 restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}
+disruption	D01	PASS	traffic from hc-worker-0 while the agent on hc-worker-1 restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}
+disruption	D02	PASS	operator Ready again	5.56s
+disruption	D02	PASS	Service reaches all 6 backends after the operator restart	backends=6/6 requests=300 errors=0 max_dev=14% [web-bd57b6477-4k2xz:45 web-bd57b6477-89xs4:46 web-bd57b6477-d88hh:49 web-bd57b6477-rsqng:56 web-bd57b6477-v7zpj:57 web-bd57b6477-zkf8l:47]
+disruption	D03	PASS	hc-worker-0 drained	160.36s
+disruption	D03	PASS	traffic while hc-worker-0 drains	samples=1155 ok=1155 failed=0 failure_window=0s codes={'200': 1155}
+disruption	D03	PASS	web pods moved off hc-worker-0 and Ready	4 pods
+disruption	D04	PASS	hc-worker-0 back Ready after reboot	197.34s
+disruption	D04	PASS	Cilium agent Ready on hc-worker-0	9.06s after the node
+disruption	D04	PASS	cilium-dbg status on hc-worker-0	OK
+disruption	D04	PASS	pod CIDR of hc-worker-0 unchanged	10.132.0.0/23
+disruption	D05	PASS	from hc-worker-0 to the ClusterIP	20/20
+disruption	D05	PASS	from another node to a new pod on hc-worker-0	20/20
+disruption	D06	SKIP	watch during an upgrade	DISRUPT_WATCH_MINUTES=0

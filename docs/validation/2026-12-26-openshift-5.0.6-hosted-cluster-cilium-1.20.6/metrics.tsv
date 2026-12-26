@@ -35,3 +35,17 @@ netpol	N02	policy_deny_propagation	4.52	s
 netpol	N03	policy_allow_propagation	3.89	s
 ocp-routes	R03	route_roundrobin_over_3_backends	backends=3/3 requests=90 errors=0 max_dev=3% [web-bd57b6477-6z587:30 web-bd57b6477-v7h5j:29 web-bd57b6477-w7tcp:31]	
 ingress-gateway	I04	Envoy_balances_/v1_over_both_v1_pods	backends=2/2 requests=60 errors=0 max_dev=10% [v1-6dd77548b5-65kbx:27 v1-6dd77548b5-ggdsb:33]	
+perf	F01	perf	📋 host-to-host    | other-node | TCP_STREAM_MULTI   | 10s             | 23536.59     	
+conformance	X01	tests_in_suite	77	
+conformance	X02	run_duration	769	s
+conformance	X02	results	passed=1894 failed=6 flaky=24 skipped=40	
+disruption	D01	agent_restart_ready_hc-worker-0	14.34	s
+disruption	D01	traffic_from_hc-worker-1_while_the_agent_on_hc-worker-0_restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}	
+disruption	D01	traffic_from_hc-worker-0_while_the_agent_on_hc-worker-0_restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}	
+disruption	D01	agent_restart_ready_hc-worker-1	14.30	s
+disruption	D01	traffic_from_hc-worker-1_while_the_agent_on_hc-worker-1_restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}	
+disruption	D01	traffic_from_hc-worker-0_while_the_agent_on_hc-worker-1_restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}	
+disruption	D02	Service_reaches_all_6_backends_after_the_operator_restart	backends=6/6 requests=300 errors=0 max_dev=14% [web-bd57b6477-4k2xz:45 web-bd57b6477-89xs4:46 web-bd57b6477-d88hh:49 web-bd57b6477-rsqng:56 web-bd57b6477-v7zpj:57 web-bd57b6477-zkf8l:47]	
+disruption	D03	drain_seconds	160.39	s
+disruption	D03	traffic_while_hc-worker-0_drains	samples=1155 ok=1155 failed=0 failure_window=0s codes={'200': 1155}	
+disruption	D04	reboot_to_ready	197.36	s

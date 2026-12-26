@@ -14,7 +14,7 @@
 | CFG_enable_bgp_control_plane | true |
 | CFG_enable_ingress_controller | true |
 
-**112 PASS · 2 FAIL · 2 WARN · 7 SKIP · 19 INFO**
+**132 PASS · 3 FAIL · 2 WARN · 8 SKIP · 25 INFO**
 
 ## Failures and warnings
 
@@ -23,7 +23,8 @@
 | health | H05 | WARN | cluster networkType | Other |
 | monitoring | M04 | FAIL | ServiceMonitors present | missing: cilium-agent cilium-operator cilium-envoy hubble  — run monitoring/install.sh scrape (human approval) |
 | ocp-routes | R04 | WARN | router reaches pods with the OpenShift allow-from-ingress policy | 23/30 — expected with Cilium: the router uses hostNetwork, so Cilium sees identity host/remote-node, not namespace openshift-ingress; use the CiliumNetworkPolicy from R05 |
-| perf | F01 | FAIL | cilium connectivity perf completed | rc=1 — see artifacts/perf/perf.log |
+| conformance | X02 | FAIL | openshift-tests openshift/network/third-party completed without failures | rc=1 passed=1894 failed=6 flaky=24 skipped=40; first failures: [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability cleanup / [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability collection / [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability setup / [Monitor:legacy-test-framework-invariants-alerts][bz-apiserver-auth][invariant] alert/PodSecurityViolation should not be at or above info / [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] / [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy] |
+| conformance | X03 | FAIL | no [sig-network] test failed | 2 of 131 network tests failed: [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] / [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy] |
 
 ## All checks
 
@@ -227,7 +228,45 @@
 
 | ID | Status | Check | Detail |
 |---|---|---|---|
-| F01 | FAIL | cilium connectivity perf completed | rc=1 — see artifacts/perf/perf.log |
+| F01 | PASS | cilium connectivity perf completed | results: artifacts/perf/ |
+
+### conformance
+
+| ID | Status | Check | Detail |
+|---|---|---|---|
+| X00 | INFO | tests image | quay.io/openshift-release-dev/ocp-v5.0-art-dev@sha256:6697a14b97f700484e5c414905dbbcb1d74e931fd95b710d3ecd237ece94ef2f |
+| X00 | INFO | disconnected inputs | networkType=Other, 3 IDMS/ICSP mirror rules, 2 extra CA certificates, test images from registry.lab.example:5000/cil-e2e/community-e2e-images |
+| X01 | INFO | openshift-tests workaround | trusted the cluster's extra registry CA (SSL_CERT_DIR) |
+| X01 | INFO | openshift-tests workaround | rewrote image-references to the IDMS/ICSP mirrors |
+| X01 | INFO | openshift-tests workaround | replaced ovn-kubernetes-tests-ext (panics without OVN-Kubernetes node annotations; networkType=Other) by an empty extension |
+| X01 | PASS | openshift-tests lists the suite's tests | openshift/network/third-party: 77 tests |
+| X02 | INFO | openshift-tests results | passed=1894 failed=6 flaky=24 skipped=40 in 12 min |
+| X02 | FAIL | openshift-tests openshift/network/third-party completed without failures | rc=1 passed=1894 failed=6 flaky=24 skipped=40; first failures: [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability cleanup / [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability collection / [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability setup / [Monitor:legacy-test-framework-invariants-alerts][bz-apiserver-auth][invariant] alert/PodSecurityViolation should not be at or above info / [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] / [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy] |
+| X03 | FAIL | no [sig-network] test failed | 2 of 131 network tests failed: [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] / [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy] |
+
+### disruption
+
+| ID | Status | Check | Detail |
+|---|---|---|---|
+| D00 | PASS | test workload Ready | web x4 (PDB maxUnavailable 1), one client per node |
+| D01 | PASS | agent on hc-worker-0 Ready again | 14.31s |
+| D01 | PASS | traffic from hc-worker-1 while the agent on hc-worker-0 restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |
+| D01 | PASS | traffic from hc-worker-0 while the agent on hc-worker-0 restarts | samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434} |
+| D01 | PASS | agent on hc-worker-1 Ready again | 14.28s |
+| D01 | PASS | traffic from hc-worker-1 while the agent on hc-worker-1 restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |
+| D01 | PASS | traffic from hc-worker-0 while the agent on hc-worker-1 restarts | samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434} |
+| D02 | PASS | operator Ready again | 5.56s |
+| D02 | PASS | Service reaches all 6 backends after the operator restart | backends=6/6 requests=300 errors=0 max_dev=14% [web-bd57b6477-4k2xz:45 web-bd57b6477-89xs4:46 web-bd57b6477-d88hh:49 web-bd57b6477-rsqng:56 web-bd57b6477-v7zpj:57 web-bd57b6477-zkf8l:47] |
+| D03 | PASS | hc-worker-0 drained | 160.36s |
+| D03 | PASS | traffic while hc-worker-0 drains | samples=1155 ok=1155 failed=0 failure_window=0s codes={'200': 1155} |
+| D03 | PASS | web pods moved off hc-worker-0 and Ready | 4 pods |
+| D04 | PASS | hc-worker-0 back Ready after reboot | 197.34s |
+| D04 | PASS | Cilium agent Ready on hc-worker-0 | 9.06s after the node |
+| D04 | PASS | cilium-dbg status on hc-worker-0 | OK |
+| D04 | PASS | pod CIDR of hc-worker-0 unchanged | 10.132.0.0/23 |
+| D05 | PASS | from hc-worker-0 to the ClusterIP | 20/20 |
+| D05 | PASS | from another node to a new pod on hc-worker-0 | 20/20 |
+| D06 | SKIP | watch during an upgrade | DISRUPT_WATCH_MINUTES=0 |
 
 ## Metrics
 
@@ -269,3 +308,17 @@
 | netpol | N03 | policy_allow_propagation | 3.89 | s |
 | ocp-routes | R03 | route_roundrobin_over_3_backends | backends=3/3 requests=90 errors=0 max_dev=3% [web-bd57b6477-6z587:30 web-bd57b6477-v7h5j:29 web-bd57b6477-w7tcp:31] |  |
 | ingress-gateway | I04 | Envoy_balances_/v1_over_both_v1_pods | backends=2/2 requests=60 errors=0 max_dev=10% [v1-6dd77548b5-65kbx:27 v1-6dd77548b5-ggdsb:33] |  |
+| perf | F01 | perf | 📋 host-to-host    / other-node / TCP_STREAM_MULTI   / 10s             / 23536.59      |  |
+| conformance | X01 | tests_in_suite | 77 |  |
+| conformance | X02 | run_duration | 769 | s |
+| conformance | X02 | results | passed=1894 failed=6 flaky=24 skipped=40 |  |
+| disruption | D01 | agent_restart_ready_hc-worker-0 | 14.34 | s |
+| disruption | D01 | traffic_from_hc-worker-1_while_the_agent_on_hc-worker-0_restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |  |
+| disruption | D01 | traffic_from_hc-worker-0_while_the_agent_on_hc-worker-0_restarts | samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434} |  |
+| disruption | D01 | agent_restart_ready_hc-worker-1 | 14.30 | s |
+| disruption | D01 | traffic_from_hc-worker-1_while_the_agent_on_hc-worker-1_restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |  |
+| disruption | D01 | traffic_from_hc-worker-0_while_the_agent_on_hc-worker-1_restarts | samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434} |  |
+| disruption | D02 | Service_reaches_all_6_backends_after_the_operator_restart | backends=6/6 requests=300 errors=0 max_dev=14% [web-bd57b6477-4k2xz:45 web-bd57b6477-89xs4:46 web-bd57b6477-d88hh:49 web-bd57b6477-rsqng:56 web-bd57b6477-v7zpj:57 web-bd57b6477-zkf8l:47] |  |
+| disruption | D03 | drain_seconds | 160.39 | s |
+| disruption | D03 | traffic_while_hc-worker-0_drains | samples=1155 ok=1155 failed=0 failure_window=0s codes={'200': 1155} |  |
+| disruption | D04 | reboot_to_ready | 197.36 | s |

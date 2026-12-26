@@ -39,6 +39,7 @@ Both branches share the E2E suite, the monitoring setup and the ACI guide. `git 
 ├── monitoring/                    Grafana dashboards (official, from the chart), ServiceMonitors, Grafana installer
 └── docs/
     ├── test-coverage.md               what is tested, pass criteria, where validated, known gaps
+    ├── validation/                    results of runs on real clusters (OpenShift 5.0.6 + Cilium 1.20.6, 2026-12-26)
     ├── e2e-checks.md                  every check ID (generated)
     ├── aci-bgp-and-l2.md              Cisco ACI config for BGP from bare metal and for L2-announced VIPs
     └── upstream/cilium-1.20.5/        offline copy of the Cilium 1.20.5 documentation (sources)
@@ -77,7 +78,7 @@ Also mirror the full OCP 4.22 release payload as usual. `oc adm node-image creat
 4. BGP smoke test: label the nodes `lab.cilium.io/lb=bgp` and apply `examples/phase3-bgp-lb-test.yaml`. Its header lists the checks. Or go straight to `./e2e/run.sh lb-bgp`.
 
 ## Phase 4: verify end to end
-`AGENTS.md` is the runbook, written so an agent on the disconnected bastion can follow it step by step. Coverage: `docs/test-coverage.md`.
+`AGENTS.md` is the runbook, written so an agent on the disconnected bastion can follow it step by step. Coverage: `docs/test-coverage.md`. Results from a real OpenShift + Cilium cluster: `docs/validation/`.
 ```bash
 cp e2e/config.env.example e2e/config.env      # fill in REGISTRY, L2 pool, BGP peers (ASK the owners)
 export RUN_ID=$(date +%Y%m%d)-e2e

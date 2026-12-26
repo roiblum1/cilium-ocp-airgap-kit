@@ -138,7 +138,7 @@ On OpenShift 4.22, `G00` is **SKIP by design**: Cilium's Gateway API controller 
 
 ## Where the suite was validated
 
-The suite was developed and run against two environments before handover. The "bastion" was a RHEL UBI9 container (bash 5.1, Python 3.9, curl 7.76) so it matched the real bastion.
+The suite was developed and run against two environments before handover (A, B), then run on a real OpenShift cluster with Cilium as its CNI (C). In every case the "bastion" was a RHEL UBI9 container (bash 5.1, Python 3.9, curl 7.76), so it matched the real bastion.
 
 **A. minikube, Cilium 1.20.5.** 3 nodes, Kubernetes 1.37, no kube-proxy, rendered with the same feature set as `deploy/cilium-values-ocp422.yaml`. The client sat on the node segment, like the bastion on the VM network. A BGP peer was simulated with FRR 10.7.1: dynamic neighbors, `maximum-paths 8`, L4 ECMP hash, and the client routed through it.
 
@@ -167,10 +167,23 @@ Final regression of preflight → gateway after all fixes: **145 PASS, 0 FAIL**,
 | netpol | all Kubernetes NetworkPolicy checks PASS, including egress DNS to OpenShift's DNS pods on 5353 |
 | routes | R01–R04 PASS (HTTP, edge TLS, roundrobin 3 % deviation, and the OpenShift allow-from-ingress policy, which works on OVN-K; with Cilium the same check is expected to WARN) |
 
+**C. OpenShift 5.0.6 with Cilium 1.20.6 (2 bare-metal nodes, air-gapped lab), 2026-12-26.** This was the first run with Cilium as the CNI of a real OpenShift cluster. It ran every suite that stays in its own namespaces; `lb-l2` and `lb-bgp` were left out because they label nodes. Details, the generated report and the kit bugs it exposed are in [`validation/2026-12-26-openshift-5.0.6-cilium-1.20.6/`](validation/2026-12-26-openshift-5.0.6-cilium-1.20.6/README.md).
+
+| Suite | Result |
+|---|---|
+| preflight | 17 PASS, 2 SKIP (L2/BGP not configured); all test images pull from the mirror |
+| health | 17 PASS, 1 FAIL: `cilium connectivity test` **62/63 tests, 471/473 actions OK**. The failure is `check-log-errors` flagging logs from the cluster installation (`AGENTS.md` §5.8) |
+| churn, sts, services, netpol | **58/58 PASS**, PVC-backed StatefulSet included: 40-pod burst Ready in 4.7 s, scheduled→network-ready p99 3 s, zero failed requests in every rollout/scale test, L7 and CCNP policies enforced |
+| routes | 4 PASS, `R04` WARN (expected on Cilium) |
+| gateway | Cilium Ingress 9/9 PASS; Gateway API not enabled (SKIP) |
+| monitoring | M01–M03 PASS (all four metrics endpoints serve data), `M04` FAIL because `monitoring/install.sh` was not run |
+
+Kit bugs found by this run and fixed in the same commit: `H09` on OpenShift needs the privileged SCC in `cilium-test-ccnp1/2` as well (cilium-cli v0.20); `R02` must wait for the edge route like `R01` does; `KEEP_NS=1 ./e2e/run.sh <suite>` was overridden by `config.env`.
+
 Not run anywhere yet, so the real cluster is the first time:
-- Cilium on OpenShift itself
-- the OpenShift platform-monitoring path (Thanos datasource, Route)
-- real ACI BGP and ARP behaviour
+- `lb-l2` and `lb-bgp` on OpenShift, and real ACI BGP and ARP behaviour
+- the OpenShift platform-monitoring path (ServiceMonitors, Thanos datasource, Route): `monitoring` `M04`–`M09`
+- Cilium Gateway API on OpenShift 5.0 (v1.5.1 CRDs)
 - `perf`
 
 ## Not covered: known gaps

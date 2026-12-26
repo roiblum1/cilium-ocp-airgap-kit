@@ -28,7 +28,7 @@ CIDRs are examples.
 | Nodes before the CNI | never visible without it | workers join and stay **NotReady** until Cilium runs (expected) |
 | API address for Cilium (`k8sServiceHost`) | `api-int.<cluster>.<domain>` | the **kube-apiserver-proxy** on every worker, `172.20.0.1:6443` by default |
 | kube-proxy | `deployKubeProxy: false` in the day-0 CNO manifest | patched in the guest's `network.operator` after install (step 5) |
-| `network.config` networkType | `Cilium` | `Other` (the e2e `health` suite reports H05 as WARN, not FAIL) |
+| `network.config` networkType | `Cilium` | `Other` (the e2e `health` suite accepts it for H05 on a hosted cluster when the Cilium DaemonSet runs) |
 | Control plane, CNO | on the masters | pods on the hub, in `<hc-ns>-<hc-name>` |
 
 ## Flow
@@ -241,8 +241,10 @@ oc -n openshift-ingress get pods -o wide                               # routers
 curl -k https://console-openshift-console.apps.<hc-name>.<base-domain>/ -o /dev/null -w '%{http_code}\n'   # 200
 ```
 - The e2e suite runs against the hosted cluster's kubeconfig the same way (`AGENTS.md`).
-  - Expect **H05 "cluster networkType" = WARN (`Other`)**.
+  - H05 "cluster networkType" accepts `Other` here (the control plane topology is `External` and Cilium runs).
   - `cilium connectivity test` needs the connectivity images from `mirror/imageset-cilium.yaml`.
+  - A hosted cluster usually has no StorageClass, so the PVC-backed StatefulSet test (`S07`) SKIPs unless you set `STS_STORAGE_CLASS`.
+  - Results from a hosted cluster: `docs/validation/`.
 - On the validated cluster, the manual checks passed:
   - pod-to-pod in both directions across nodes;
   - ClusterIP via cluster DNS, balanced to both backends;

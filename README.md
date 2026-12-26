@@ -45,7 +45,7 @@ Both share the E2E suite (`e2e/`, preflight `P10` tells them apart), the monitor
 ├── monitoring/                    Grafana dashboards (official, from the chart), ServiceMonitors, Grafana installer
 └── docs/
     ├── test-coverage.md               what is tested, pass criteria, where validated, known gaps
-    ├── validation/                    results of runs on real clusters (OpenShift 5.0.6 + Cilium 1.20.6, 2026-12-26)
+    ├── validation/                    results of runs on real clusters (OpenShift 5.0.6 + Cilium 1.20.6, standalone and hosted, 2026-12-26)
     ├── e2e-checks.md                  every check ID (generated)
     ├── aci-bgp-and-l2.md              Cisco ACI config for BGP from bare metal and for L2-announced VIPs
     ├── hosted-clusters.md             Cilium in a hosted cluster (MCE / HyperShift, Agent platform, disconnected)

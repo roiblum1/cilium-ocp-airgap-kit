@@ -180,6 +180,16 @@ Final regression of preflight → gateway after all fixes: **145 PASS, 0 FAIL**,
 
 Kit bugs found by this run and fixed in the same commit: `H09` on OpenShift needs the privileged SCC in `cilium-test-ccnp1/2` as well (cilium-cli v0.20); `R02` must wait for the edge route like `R01` does; `KEEP_NS=1 ./e2e/run.sh <suite>` was overridden by `config.env`.
 
+**C2. OpenShift 5.0.6 hosted cluster (HyperShift, Agent platform, 2 bare-metal workers) with Cilium 1.20.6, 2026-12-26.** Same suites, plus `perf`, on a hosted cluster running on the cluster from C. Details: [`validation/2026-12-26-openshift-5.0.6-hosted-cluster-cilium-1.20.6/`](validation/2026-12-26-openshift-5.0.6-hosted-cluster-cilium-1.20.6/).
+
+| Suite | Result |
+|---|---|
+| preflight, health | 34 PASS, 2 SKIP, `H05` WARN (`networkType: Other` on a hosted cluster; the check now accepts it). `cilium connectivity test` **63/63 tests, 474/474 actions OK**, through HyperShift's kube-apiserver-proxy |
+| churn, sts, services, netpol | **57 PASS**, `S07` SKIP (no StorageClass): 40-pod burst Ready in 4.2 s, scheduled→network-ready p99 2 s, zero failed requests in every rollout/scale test |
+| routes, gateway | 13 PASS, `R04` WARN (expected), Gateway API SKIP (not enabled) |
+| monitoring | M01–M03 PASS, `M04` FAIL (`monitoring/install.sh` not run) |
+| perf | `F01` FAIL: kit bug (cilium-cli recreates its namespace without the privileged SCC/PSA); fixed in the same commit, not re-run yet |
+
 **D. Isovalent variant, `isovalent/` (2026-12-04).** Without a subscription bundle, only the parts that don't need one:
 
 | What | How | Result |
@@ -196,7 +206,7 @@ Not run anywhere yet, so the real cluster is the first time:
 - `lb-l2` and `lb-bgp` on OpenShift, and real ACI BGP and ARP behaviour
 - the OpenShift platform-monitoring path (ServiceMonitors, Thanos datasource, Route): `monitoring` `M04`–`M09`
 - Cilium Gateway API on OpenShift 5.0 (v1.5.1 CRDs)
-- `perf`
+- `perf` with a successful result (C2 ran it and found the SCC bug; the fix has not been re-run yet)
 
 ## Not covered: known gaps
 - IPv6 / dual-stack, transparent encryption (WireGuard/IPsec), Egress Gateway, ClusterMesh, BGP pod-CIDR advertisement (native routing), Bandwidth Manager, host firewall: not enabled in this kit.

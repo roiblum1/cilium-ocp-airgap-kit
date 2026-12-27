@@ -48,6 +48,6 @@ Setting `strict: false` only turns the refusal into a warning. It runs a configu
 | Feature maturity levels and the strict feature gate | `templates/enterprise_features_validate.yaml` in that chart |
 | CLIs: `cilium` v0.20.3-cee.2 (github.com/isovalent/cilium-cli-releases), `hubble` v1.19.9-cee.1 (github.com/isovalent/hubble-releases) | public GitHub releases |
 | `quay.io/isovalent/*-ubi` is public but stops at v1.19.9-cee.1 (operator: 1.18); 1.19.11 is only on `containers.isovalent.com` | `skopeo list-tags` |
-| Cilium 1.19 Gateway API: required GatewayClass/Gateway/HTTPRoute/GRPCRoute v1 + ReferenceGrant v1beta1; TLSRoute optional | `operator/pkg/gateway-api/cell.go` at v1.19.11, and a run of open-source 1.19.11 against the v1.4.1 standard CRDs (`docs/test-coverage.md`, D) |
+| Cilium 1.19 Gateway API: required GatewayClass/Gateway/HTTPRoute/GRPCRoute v1 + ReferenceGrant v1beta1; TLSRoute optional | `operator/pkg/gateway-api/cell.go` at v1.19.11, and a run of open-source 1.19.11 against the v1.4.1 standard CRDs (`docs/e2e-explained.md`, D) |
 
 All of this came from public sources. **Nothing in `isovalent/` was run against a real Isovalent install** (the Gateway API check used open-source 1.19.11). The day-0 and day-2 scripts were tested against a stand-in bundle, and `inspect-clife-image.sh` against the public 1.19 pre-release operator image. Expect to adjust details once you have the real bundle; the render script prints what differs (for example spec keys the bundle sets that this kit doesn't).

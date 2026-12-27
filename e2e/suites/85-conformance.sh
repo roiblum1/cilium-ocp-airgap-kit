@@ -223,7 +223,7 @@ EOF
     conf_cat images.txt | grep -E '^[^ ]+/[^ ]+ [^ ]+/[^ ]+$' > "$dir/images.txt"; conf_cat images.err > "$dir/images.err"
     # the images the network suite's tests use (agnhost, DNS test image, busybox, nginx, pause): 10, ~235 MB for linux/amd64
     grep -E -- '-(agnhost|glibc-dns-testing|busybox|nginx|pause)-' "$dir/images.txt" > "$dir/images-network.txt" || true
-    skip X02 "openshift-tests run" "CONFORMANCE_IMAGE_REPO empty: mirror the test images, then set it to $mirror_to. Mirror lists: artifacts/conformance/images.txt (all $(grep -c . "$dir/images.txt" || true) images), images-network.txt ($(grep -c . "$dir/images-network.txt" || true), enough for openshift/network/third-party); see docs/test-coverage.md, conformance"
+    skip X02 "openshift-tests run" "CONFORMANCE_IMAGE_REPO empty: mirror the test images, then set it to $mirror_to. Mirror lists: artifacts/conformance/images.txt (all $(grep -c . "$dir/images.txt" || true) images), images-network.txt ($(grep -c . "$dir/images-network.txt" || true), enough for openshift/network/third-party); see docs/e2e-explained.md, 'Conformance test images'"
     return
   fi
 

@@ -47,7 +47,7 @@ Each suite counts once, with its last run. `disruption` and `refill` count twice
 | p99 latency | 32 µs | 56 µs |
 | New connections per second | 12,087 | 5,749 |
 
-One stream between two pods on the **same** node is slower than between two nodes. With several streams the same node is faster. The UPI cluster shows the same. Very likely cause: on one node, the sender's CPU core also does most of the receive work for the other pod, and that core is full. We reproduced this in a small VM, but have not verified it on these nodes yet: [why one stream is slower on the same node](../../test-coverage.md#why-one-stream-is-slower-on-the-same-node).
+One stream between two pods on the **same** node is slower than between two nodes. With several streams the same node is faster. The UPI cluster shows the same. Very likely cause: on one node, the sender's CPU core also does most of the receive work for the other pod, and that core is full. We reproduced this in a small VM, but have not verified it on these nodes yet: [why one stream is slower on the same node](../../e2e-explained.md#why-one-stream-is-slower-on-the-same-node).
 
 ## Refill: a full node
 
@@ -78,7 +78,7 @@ So on this hardware the limit lies somewhere between 101 and 219 pods starting a
 
 Nothing was lost for good: 10 minutes after the pods were deleted, the node held exactly the IPs of its real pods. What stayed behind is 68 unused network interfaces (`lxc…`) from the interrupted starts; they do no harm.
 
-**What to do:** raise `podPidsLimit` and use a larger IP range per node if you want many pods per node. See [500 pods per node](../../test-coverage.md#500-pods-per-node). We have not tested a higher limit yet.
+**What to do:** raise `podPidsLimit` and use a larger IP range per node if you want many pods per node. See [500 pods per node](../../e2e-explained.md#500-pods-per-node). We have not tested a higher limit yet.
 
 ### Changes to the suite after the run with 219 pods
 

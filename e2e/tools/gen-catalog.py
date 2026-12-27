@@ -11,7 +11,7 @@ SUITES = sorted(glob.glob(os.path.join(HERE, "..", "suites", "*.sh")))
 CALL = re.compile(r'\b(pass|fail|warn|skip|info|check|dist_check|load_check|load_verdict|cap_check|pod_numbers|ref_released|expect|metric)\s+([A-Z]\d\d)\s+"([^"]+)"')
 
 print("# E2E check catalog\n")
-print("Generated from `e2e/suites/*.sh` by `e2e/tools/gen-catalog.py`. Do not edit by hand. Overview: `docs/test-coverage.md`.")
+print("Generated from `e2e/suites/*.sh` by `e2e/tools/gen-catalog.py`. Do not edit by hand. Overview: `docs/e2e-explained.md`.")
 print("IDs match `results.tsv` / `report.md`. `$VAR` in a title is filled in at run time.\n")
 for path in SUITES:
     name = os.path.basename(path)[:-3]

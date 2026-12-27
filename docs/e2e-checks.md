@@ -1,6 +1,6 @@
 # E2E check catalog
 
-Generated from `e2e/suites/*.sh` by `e2e/tools/gen-catalog.py`. Do not edit by hand. Overview: `docs/test-coverage.md`.
+Generated from `e2e/suites/*.sh` by `e2e/tools/gen-catalog.py`. Do not edit by hand. Overview: `docs/e2e-explained.md`.
 IDs match `results.tsv` / `report.md`. `$VAR` in a title is filled in at run time.
 
 ## 00-preflight

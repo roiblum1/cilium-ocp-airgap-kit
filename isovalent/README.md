@@ -76,7 +76,7 @@ Also mirror the full OCP 4.22 release payload as usual. `oc adm node-image creat
 4. BGP smoke test: label the nodes `lab.cilium.io/lb=bgp` and apply `examples/phase3-bgp-lb-test.yaml`, or go straight to `./e2e/run.sh lb-bgp`. Open-source BGP (`CiliumBGPClusterConfig`) is Stable in enterprise and needs no approval.
 
 ## Phase 4: verify end to end
-`AGENTS.md` is the runbook, written so an agent on the disconnected bastion can follow it step by step. Coverage: `docs/test-coverage.md`.
+`AGENTS.md` is the runbook, written so an agent on the disconnected bastion can follow it step by step. What the tests check: `docs/e2e-explained.md`.
 ```bash
 export PKG=$PWD/isovalent/packages             # the suites use Isovalent's cilium CLI from here
 cp e2e/config.env.example e2e/config.env      # fill in REGISTRY (test images), L2 pool, BGP peers (ASK the owners)
@@ -105,7 +105,7 @@ Edit `isovalent/deploy/ciliumconfig-ocp422.yaml`, then `./isovalent/deploy/day2-
   - their recommended health and tunnel ports;
   - whether L2 announcements are supported at all.
 - **Subscription content stays out of git:** the repo is public, so `isovalent/packages/bundle/` and Isovalent's docs are never committed.
-- **Gateway API:** enabled here, because Cilium 1.19 needs only Gateway API v1.4 standard kinds and OpenShift 4.22 installs v1.4.1. This was verified with open-source 1.19.11 against the v1.4.1 standard CRDs (`docs/test-coverage.md`, D). It still needs the `GatewayAPI` approval. Don't touch OpenShift's CRD admission policy.
+- **Gateway API:** enabled here, because Cilium 1.19 needs only Gateway API v1.4 standard kinds and OpenShift 4.22 installs v1.4.1. This was verified with open-source 1.19.11 against the v1.4.1 standard CRDs (`docs/e2e-explained.md`, D). It still needs the `GatewayAPI` approval. Don't touch OpenShift's CRD admission policy.
 - **Firewall between the VM and bare-metal segments:** UDP 8472 (VXLAN), TCP 4240 (health) plus ICMP, TCP 4244 (Hubble), TCP 9962-9965 (metrics), and TCP 179 from the bare-metal nodes to the leaves (`docs/aci-bgp-and-l2.md` §3.4).
 - **MTU:** keep `MTU` in the CiliumConfig at the lowest underlay MTU of both segments.
 - **NSX segments:** the IP Discovery/SpoofGuard profile can drop ARP replies for L2 VIPs; raise the ARP binding limit or exempt the pool range.

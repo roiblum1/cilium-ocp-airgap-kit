@@ -66,7 +66,7 @@ multus_verdict() {
   if [[ -z $r ]]; then pass U07 "Multus did not restart"; return; fi
   pod=$("$K" -n openshift-multus get pods -l app=multus --field-selector "spec.nodeName=$1" -o jsonpath='{.items[0].metadata.name}')
   "$K" -n openshift-multus logs "$pod" -c kube-multus --previous > "$RUN_DIR/artifacts/refill-multus-$1.log" 2>/dev/null
-  grep -q 'failed to create new OS thread' "$RUN_DIR/artifacts/refill-multus-$1.log" && why="; it ran out of threads (podPidsLimit=$("$K" get --raw "/api/v1/nodes/$1/proxy/configz" 2>/dev/null | grep -oE '"podPidsLimit":[0-9]+' | cut -d: -f2)), see docs/test-coverage.md, '500 pods per node'"
+  grep -q 'failed to create new OS thread' "$RUN_DIR/artifacts/refill-multus-$1.log" && why="; it ran out of threads (podPidsLimit=$("$K" get --raw "/api/v1/nodes/$1/proxy/configz" 2>/dev/null | grep -oE '"podPidsLimit":[0-9]+' | cut -d: -f2)), see docs/e2e-explained.md, '500 pods per node'"
   fail U07 "Multus did not restart" "$r$why"
 }
 
@@ -85,7 +85,7 @@ refill_node() { # refill_node <node>
   (( free < n )) && n=$free
   if (( n < 1 )); then fail U01 "$node can hold $REFILL_PODS_PER_NODE pods" "no room for test pods (maxPods=$max, $on pods there, pod IPs ${used:-?}/${size:-?} used)"; return
   elif (( n + on >= REFILL_PODS_PER_NODE )); then pass U01 "$node can hold $REFILL_PODS_PER_NODE pods" "maxPods=$max, pod IPs=${size:-?}: $n test pods + $on already there"
-  else warn U01 "$node can hold $REFILL_PODS_PER_NODE pods" "no: maxPods=$max, pod IPs ${used:-?}/${size:-?} used. Testing with $((n + on)) pods instead ($n test pods + $on already there); see docs/test-coverage.md, '500 pods per node'"; fi
+  else warn U01 "$node can hold $REFILL_PODS_PER_NODE pods" "no: maxPods=$max, pod IPs ${used:-?}/${size:-?} used. Testing with $((n + on)) pods instead ($n test pods + $on already there); see docs/e2e-explained.md, '500 pods per node'"; fi
 
   r0=$(need_cilium && restart_counts "$CILIUM_NS"); m0=$(restart_counts openshift-multus app=multus)
 

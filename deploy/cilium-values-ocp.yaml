@@ -21,7 +21,7 @@ ipam:
   mode: cluster-pool
   operator:
     clusterPoolIPv4PodCIDRList: ["10.128.0.0/14"]
-    clusterPoolIPv4MaskSize: 23          # 510 pod IPs per node; can't be changed later (500 pods/node: docs/test-coverage.md)
+    clusterPoolIPv4MaskSize: 23          # 510 pod IPs per node; can't be changed later (500 pods/node: docs/e2e-explained.md)
 
 # ---------- Datapath ----------
 kubeProxyReplacement: true               # required for L2 announcements; CNO kube-proxy is disabled

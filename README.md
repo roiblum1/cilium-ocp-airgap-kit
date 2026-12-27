@@ -44,8 +44,7 @@ Both share the E2E suite (`e2e/`, preflight `P10` tells them apart), the monitor
 │   └── tools/                         collect-debug.sh, gen-catalog.py, ovn-migration-inventory.sh
 ├── monitoring/                    Grafana dashboards (official, from the chart), ServiceMonitors, Grafana installer
 └── docs/
-    ├── e2e-explained.md               the E2E tests in plain language: what we check, how and why (start here)
-    ├── test-coverage.md               what is tested, pass criteria, where validated, known gaps
+    ├── e2e-explained.md               the E2E tests: what we check, how, why, exact pass criteria, known gaps (start here)
     ├── validation/                    results on real clusters (OpenShift 5.0.6 + Cilium 1.20.6): upi/ and hosted-cluster/
     ├── e2e-checks.md                  every check ID (generated)
     ├── aci-bgp-and-l2.md              Cisco ACI config for BGP from bare metal and for L2-announced VIPs
@@ -101,9 +100,9 @@ A hosted cluster has no install-config and no day-0 manifests. Create the Hosted
 4. BGP smoke test: label the nodes `lab.cilium.io/lb=bgp` and apply `examples/phase3-bgp-lb-test.yaml`. Its header lists the checks. Or go straight to `./e2e/run.sh lb-bgp`.
 
 ## Phase 4: verify end to end
-**New to these tests? Read [`docs/e2e-explained.md`](docs/e2e-explained.md) first:** what each suite checks, how, and why it matters.
+**New to these tests? Read [`docs/e2e-explained.md`](docs/e2e-explained.md) first:** what each suite checks, how, why it matters, the exact pass criteria and what is not covered.
 
-`AGENTS.md` is the runbook, written so an agent on the disconnected bastion can follow it step by step. Coverage: `docs/test-coverage.md`. Results from real OpenShift + Cilium clusters: [UPI](docs/validation/upi/README.md) and [hosted cluster](docs/validation/hosted-cluster/README.md).
+`AGENTS.md` is the runbook, written so an agent on the disconnected bastion can follow it step by step. Results from real OpenShift + Cilium clusters: [UPI](docs/validation/upi/README.md) and [hosted cluster](docs/validation/hosted-cluster/README.md).
 ```bash
 cp e2e/config.env.example e2e/config.env      # fill in REGISTRY, L2 pool, BGP peers (ASK the owners)
 export RUN_ID=$(date +%Y%m%d)-e2e
@@ -127,7 +126,7 @@ The values file enables Cilium, Hubble and Envoy metrics.
 Details are in `monitoring/README.md`.
 
 ## Gotchas
-- **More than 250 pods per node: decide before you install.** 500 pods need `maxPods: 500` and a higher `podPidsLimit` (both can be changed later), and a `/22` of pod IPs per node. The range per node (`clusterPoolIPv4MaskSize` and OpenShift's `hostPrefix`, always the same number) can't be changed after installation. With the default limits, Multus already crashed in our test when 219 pods started at once. See `docs/test-coverage.md`, "500 pods per node".
+- **More than 250 pods per node: decide before you install.** 500 pods need `maxPods: 500` and a higher `podPidsLimit` (both can be changed later), and a `/22` of pod IPs per node. The range per node (`clusterPoolIPv4MaskSize` and OpenShift's `hostPrefix`, always the same number) can't be changed after installation. With the default limits, Multus already crashed in our test when 219 pods started at once. See `docs/e2e-explained.md`, "500 pods per node".
 - **Gateway API:** Cilium 1.20's Gateway API controller needs Gateway API CRDs v1.6.1 or newer. OpenShift 4.22 ships v1.4.1 (5.0 ships v1.5.1, not tested with Cilium yet) and its admission policy blocks replacing them, so the values keep `gatewayAPI.enabled: false` and enable **Cilium Ingress** (same Envoy) instead. Isovalent 1.19 accepts 4.22's v1.4.1 (`isovalent/README.md`). See `AGENTS.md`, "Known limitations".
 - **Firewall between the VM and bare-metal segments:** UDP 8472 (VXLAN), TCP 4240 (health) plus ICMP, TCP 4244 (Hubble), TCP 9962-9965 (metrics), and TCP 179 from the bare-metal nodes to the leaves. The full contract list is in `docs/aci-bgp-and-l2.md` §3.4.
 - **MTU:** keep `MTU` in the values file at the lowest underlay MTU of both segments. If the VMs run at 1500 and the bare metal at 9000 and you let Cilium auto-detect, large pod packets between the two segments get dropped.

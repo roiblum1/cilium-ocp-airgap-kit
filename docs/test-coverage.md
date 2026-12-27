@@ -221,6 +221,8 @@ OpenShift allows 250 pods per node by default. For 500, look at three settings:
 - Cilium also limits how fast it sets up new pods (its API rate limiter for `endpoint-create`, which adjusts itself). When we looked, our four nodes allowed a first burst of 13 to 24 pods and then 3 to 6 per second. On the drained node it refused 144 requests, which were tried again later. So even without the Multus crash, expect 500 pods on one node to take minutes. To see the limiter: `cilium-dbg metrics list -p api_limiter`.
 - Traffic between other nodes was not affected: 2,598 of 2,598 requests OK.
 
+With 101 test pods on the same node nothing of this happened: all were back in 16 s and Multus was never refused a thread. So on this hardware the limit lies between 101 and 219 pods starting at the same moment.
+
 A Go program starts more threads on a machine with more CPUs, so smaller nodes should reach the limit later. Run `refill` on your own hardware, and repeat it after changing any of these settings.
 
 So decide the number of pods per node before you install. A larger range per node also means fewer nodes: a `/14` cluster network holds 512 nodes with `/23` and 256 with `/22`.
@@ -296,12 +298,13 @@ Kit bugs found by this run and fixed in the same commit: `H09` on OpenShift need
 
 | Suite | Result |
 |---|---|
-| conntrack | Both clusters PASS: 1,000 of 1,000 connections established, tracked on both nodes and still open after 2 min. `T04` (agent restart) not run |
+| conntrack | Both clusters PASS: 1,000 of 1,000 connections established, tracked on both nodes and still open after 2 min. On the hosted cluster they also survived a Cilium agent restart (`T04`) |
 | capture | Both clusters PASS |
 | routes | Both clusters 15 PASS, `R04` WARN (expected) |
 | perf | Both clusters PASS. Same node, one stream: 10.1 and 11.1 Gbit/s; across nodes: 19.4 and 22.7 Gbit/s |
 | churn, gateway | Standalone cluster, re-run because their shared code moved: 12 PASS and 9 PASS, no FAIL |
-| refill | Hosted cluster only, 250 pods (219 test pods): the drain, the refill and the network of all pods PASS; `U03` and `U08` FAIL (IPs released late, because Multus crashed, see [500 pods per node](#500-pods-per-node)). `U07` reported a Cilium restart that did not happen: a bug in the check, fixed since. **The fixed suite has not run on a cluster again yet**; its new checks were tested one by one |
+| refill | Hosted cluster only, 250 pods (219 test pods): the drain, the refill and the network of all pods PASS; `U03` and `U08` FAIL (IPs released late, because Multus crashed, see [500 pods per node](#500-pods-per-node)). `U07` reported a Cilium restart that did not happen: a bug in the check, fixed since. The fixed suite then ran with 130 pods (101 test pods): **11 PASS**, all back in 16 s, IPs released in under 6 s, no Multus crash |
+| disruption | Hosted cluster, re-run because its shared code moved: 14 PASS, 0 failed requests; no reboot |
 
 **D. Isovalent variant, `isovalent/` (2026-12-04).** Without a subscription bundle, only the parts that don't need one:
 

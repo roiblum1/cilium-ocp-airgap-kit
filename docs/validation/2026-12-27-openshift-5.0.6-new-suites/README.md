@@ -2,21 +2,23 @@
 
 `conntrack`, `capture`, `refill` and the extended `routes` and `perf`, run on the two clusters that were validated the day before: the [standalone cluster](../2026-12-26-openshift-5.0.6-cilium-1.20.6/README.md) and the [hosted cluster](../2026-12-26-openshift-5.0.6-hosted-cluster-cilium-1.20.6/README.md). Both run OpenShift 5.0.6 with open-source Cilium 1.20.6 on 2 bare-metal nodes. The hosted cluster's nodes have 80 CPUs each; the standalone cluster's have 224 and 80. Host names and IPs are replaced by placeholders.
 
-Data: [`results-standalone.tsv`](results-standalone.tsv), [`metrics-standalone.tsv`](metrics-standalone.tsv), [`results-hosted.tsv`](results-hosted.tsv), [`metrics-hosted.tsv`](metrics-hosted.tsv).
+Data: [`results-standalone.tsv`](results-standalone.tsv), [`metrics-standalone.tsv`](metrics-standalone.tsv), [`results-hosted.tsv`](results-hosted.tsv), [`metrics-hosted.tsv`](metrics-hosted.tsv). The second session on the hosted cluster (`refill` with 130 pods, `conntrack` with `T04`, `disruption`): [`results-hosted-2.tsv`](results-hosted-2.tsv), [`metrics-hosted-2.tsv`](metrics-hosted-2.tsv).
 
 ## Result
 
 | Suite | Standalone cluster | Hosted cluster |
 |---|---|---|
-| conntrack | 4 PASS, `T04` SKIP | 4 PASS, `T04` SKIP |
+| conntrack | 4 PASS, `T04` SKIP | 6 PASS, `T04` (agent restart) included |
 | capture | 7 PASS | 7 PASS |
 | routes | 15 PASS, 1 WARN (`R04`, expected) | 15 PASS, 1 WARN (`R04`, expected) |
 | perf | 3 PASS | 3 PASS |
 | churn, gateway (re-run, their shared code moved) | 12 PASS and 9 PASS, no FAIL | not run again |
-| refill | not run (its nodes also run the hosted cluster) | 6 PASS, 1 WARN, **3 FAIL** |
+| refill | not run (its nodes also run the hosted cluster) | with 250 pods on the node: 6 PASS, 1 WARN, **3 FAIL**; with 130 pods, after the fixes below: **11 PASS** |
+| disruption (re-run, its shared code moved) | not run | 14 PASS, no reboot |
 
 - **Connections:** 50 pods with 20 connections each. All 1,000 were in Cilium's table on both nodes and still open after 2 minutes. The tables have room for about 1.18 million TCP entries; the fullest held 83,622.
-- **`T04`** (connections survive an agent restart) needs `ALLOW_DISRUPTIVE=1` and was not run.
+- **`T04`:** all 1,000 connections survived a restart of the Cilium agent on one node. Run on the hosted cluster only; it needs `ALLOW_DISRUPTIVE=1`.
+- **Disruption:** 0 of 1,730 requests failed while the agents restarted, and 0 of 1,158 during a node drain.
 - **`routes`** ran with `EXT_MAX_TIME=20`, because the test client reached the lab through a slow VPN. `R04` and `R05` always use 3 s and run inside the cluster.
 
 ### Speed between two pods
@@ -35,20 +37,25 @@ One stream between two pods on the **same** node is slower than between two node
 
 `churn` passed, but 40 pods took 12.6 s to start, against 4.7 s on 2026-12-26. On the slower node, requests to set up a new pod waited 2.7 s on average in Cilium's own rate limiter; the day before they did not wait. The limiter adjusts itself to how long earlier requests took, so the same cluster can be faster or slower from day to day. We changed nothing.
 
-## Refill: 219 pods on one node
+## Refill: a full node
 
 The node allows 250 pods (`maxPods`, the OpenShift default), so the test used 219 test pods next to the 31 already there, not 500.
 
-| Step | Result |
-|---|---|
-| Fill the node | all Ready after 102 s |
-| Drain | 203 s, all test pods gone |
-| IPs released within 90 s (`U03`) | **FAIL** |
-| Uncordon, all 219 start at once | all Ready after 209 s (median 123 s per pod) |
-| Network of every pod, called from another node | 219 of 219, at the first try |
-| Traffic between other nodes meanwhile | 2,598 of 2,598 requests OK |
-| Cilium restarts (`U07`) | reported **FAIL**, but there was no restart: a bug in the check, see below |
-| IPs released within 90 s after the clean-up (`U08`) | **FAIL**, all free after about 8 minutes |
+Later the same day the fixed suite ran again with 101 test pods (130 in total). That run had no problem at all:
+
+| Step | 219 test pods | 101 test pods |
+|---|---|---|
+| Fill the node | all Ready after 102 s | 19 s |
+| Drain | 203 s, all test pods gone | 175 s |
+| IPs released within 90 s (`U03`) | **FAIL** | 5.5 s |
+| Uncordon, all test pods start at once | all Ready after 209 s | **16 s** |
+| Network of every pod, called from another node | 219 of 219, at the first try | 101 of 101, at the first try |
+| Traffic between other nodes meanwhile | 2,598 of 2,598 requests OK | 999 of 999 OK |
+| Multus crashes | **5** | 0 |
+| Cilium restarts (`U07`) | reported **FAIL**, but there was no restart: a bug in the check, see below | 0 |
+| IPs released within 90 s after the clean-up (`U08`) | **FAIL**, all free after about 8 minutes | 5.7 s |
+
+So on this hardware the limit lies somewhere between 101 and 219 pods starting at the same moment.
 
 ### Why the IPs were late: Multus ran out of threads
 
@@ -67,4 +74,4 @@ Nothing was lost for good: 10 minutes after the pods were deleted, the node held
 - `U07` now also checks Multus, and says when it ran out of threads.
 - `U08` now also reports when late IPs are finally released, and fails a second time if they never are.
 
-These changes were tested one by one against the cluster, but the complete `refill` suite **has not been run again yet**.
+The run with 101 test pods used the fixed suite. The case with a Multus crash was not repeated with it.

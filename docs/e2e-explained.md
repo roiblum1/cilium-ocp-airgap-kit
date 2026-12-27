@@ -334,7 +334,9 @@ We ran the tests on two real OpenShift 5.0.6 clusters with open-source Cilium 1.
 | Result on 2026-12-26 | 113 PASS, 2 FAIL, 1 WARN, 4 SKIP | 132 PASS, 3 FAIL, 2 WARN, 8 SKIP |
 | 1,000 open TCP connections | all still open after 2 minutes | all still open after 2 minutes |
 | Pod traffic visible in tcpdump | yes | yes |
-| 219 pods back after a node drain | not run | all, with a working network, in 209 s |
+| 101 pods back after a node drain | not run | all, with a working network, in 16 s |
+| 219 pods back after a node drain | not run | all, with a working network, but in 209 s (see `U03` below) |
+| 1,000 open connections while a Cilium agent restarted | not run | all still open |
 | 40 pods started at once | all ready in 4.7 s | all ready in 4.2 s |
 | Failed requests during rollouts and scaling | 0 | 0 |
 | Failed requests while Cilium agents restarted | not run | 0 of 1,734 |

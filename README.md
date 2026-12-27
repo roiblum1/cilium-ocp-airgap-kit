@@ -44,6 +44,7 @@ Both share the E2E suite (`e2e/`, preflight `P10` tells them apart), the monitor
 │   └── tools/                         collect-debug.sh, gen-catalog.py, ovn-migration-inventory.sh
 ├── monitoring/                    Grafana dashboards (official, from the chart), ServiceMonitors, Grafana installer
 └── docs/
+    ├── e2e-explained.md               the E2E tests in plain language: what we check, how and why (start here)
     ├── test-coverage.md               what is tested, pass criteria, where validated, known gaps
     ├── validation/                    results of runs on real clusters (OpenShift 5.0.6 + Cilium 1.20.6, standalone and hosted, 2026-12-26)
     ├── e2e-checks.md                  every check ID (generated)
@@ -100,6 +101,8 @@ A hosted cluster has no install-config and no day-0 manifests. Create the Hosted
 4. BGP smoke test: label the nodes `lab.cilium.io/lb=bgp` and apply `examples/phase3-bgp-lb-test.yaml`. Its header lists the checks. Or go straight to `./e2e/run.sh lb-bgp`.
 
 ## Phase 4: verify end to end
+**New to these tests? Read [`docs/e2e-explained.md`](docs/e2e-explained.md) first:** what each suite checks, how, and why it matters.
+
 `AGENTS.md` is the runbook, written so an agent on the disconnected bastion can follow it step by step. Coverage: `docs/test-coverage.md`. Results from a real OpenShift + Cilium cluster: `docs/validation/`.
 ```bash
 cp e2e/config.env.example e2e/config.env      # fill in REGISTRY, L2 pool, BGP peers (ASK the owners)

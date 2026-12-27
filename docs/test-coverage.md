@@ -5,7 +5,7 @@
 - where the suite itself was validated
 - what is **not** covered
 
-The full list of check IDs is in [`e2e-checks.md`](e2e-checks.md). How to run it is in [`../AGENTS.md`](../AGENTS.md).
+For the same suites in plain language, with the reason behind each one, read [`e2e-explained.md`](e2e-explained.md). The full list of check IDs is in [`e2e-checks.md`](e2e-checks.md). How to run it is in [`../AGENTS.md`](../AGENTS.md).
 
 **Ground rules every suite follows**
 - Only the images from `mirror/imageset-cilium.yaml`: echo server (HTTP 8080 / gRPC 7070 / TCP 9090; it reports pod name, client IP, URL and headers), alpine-curl, busybox, network-perf.

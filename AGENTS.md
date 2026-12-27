@@ -174,6 +174,7 @@ Needs a human: <ACI items, config values, approvals>
 | `examples/` | hand-run L2 / BGP LoadBalancer manifests (the suites create their own objects; don't apply these during a run) |
 | `mirror/` | connected-side files (imageset, package fetcher, signature copier); nothing to run on the bastion |
 | `isovalent/` | the Isovalent variant: `deploy/` (the CiliumConfig, day-0 render, `day2-apply-ciliumconfig.sh`, **human approval required** for `--apply`; `inspect-clife-image.sh`, read-only), `mirror/`, `packages/` (Isovalent CLIs; `packages/bundle/` holds the subscription bundle, not in git), `docs/subscription.md` |
+| `docs/e2e-explained.md` | the suites in plain language for humans: what, how and why |
 | `docs/test-coverage.md` | what is tested, pass criteria, where it was validated, what is not covered |
 | `docs/e2e-checks.md` | catalog of every check ID (regenerate with `python3 e2e/tools/gen-catalog.py > docs/e2e-checks.md`) |
 | `docs/validation/` | results of runs on real clusters |

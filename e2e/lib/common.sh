@@ -23,7 +23,7 @@ load_config() {
   : "${REGISTRY:=}" "${CILIUM_NS:=cilium}" "${E2E_PREFIX:=cil-e2e}"
   : "${CHURN_PODS_PER_NODE:=20}" "${CHURN_CYCLES:=3}" "${JOB_PODS:=60}" "${JOB_PARALLELISM:=20}"
   : "${STS_REPLICAS:=5}" "${STS_STORAGE_CLASS:=}" "${DENSITY_PODS_PER_NODE:=0}" "${SVC_COUNT:=100}"
-  : "${LB_REQUESTS:=300}" "${LOAD_SECONDS:=40}" "${EXT_SH:=bash -c}"
+  : "${LB_REQUESTS:=300}" "${LOAD_SECONDS:=40}" "${EXT_SH:=bash -c}" "${EXT_MAX_TIME:=3}"
   : "${L2_POOL_START:=}" "${L2_POOL_STOP:=}" "${L2_NODES:=}" "${L2_INTERFACES:=}"
   : "${BGP_NODES:=}" "${BGP_LOCAL_ASN:=65010}" "${BGP_PEERS:=}" "${BGP_POOL_CIDR:=}" "${BGP_PASSWORD:=}"
   : "${BGP_HOLD_TIME:=9}" "${BGP_KEEPALIVE:=3}" "${BGP_PEER_SHOW:=}"
@@ -32,6 +32,8 @@ load_config() {
   : "${RUN_CONNECTIVITY_TEST:=1}" "${CT_EXTERNAL_TARGET:=}" "${CT_EXTERNAL_IP:=}" "${CT_EXTERNAL_OTHER_IP:=}" "${CT_EXTERNAL_CIDR:=}"
   : "${ALLOW_DISRUPTIVE:=0}" "${KEEP_NS:=0}" "${PROM_EXEC:=}"
   : "${CONFORMANCE_SUITE:=openshift/network/third-party}" "${CONFORMANCE_IMAGE:=}" "${CONFORMANCE_IMAGE_REPO:=}" "${CONFORMANCE_TIMEOUT:=10800}" "${CONFORMANCE_ARGS:=}"
+  : "${CONNTRACK_PODS_PER_NODE:=25}" "${CONNTRACK_CONNS_PER_POD:=20}" "${CONNTRACK_HOLD_SECONDS:=120}" "${CAPTURE_IMAGE:=}"
+  : "${REFILL_PODS_PER_NODE:=500}" "${REFILL_NODES:=}" "${REFILL_TIMEOUT:=1200}"
   : "${DISRUPT_NODE:=}" "${DISRUPT_REBOOT:=0}" "${DISRUPT_REBOOT_TIMEOUT:=1800}" "${DISRUPT_WATCH_MINUTES:=0}" "${DISRUPT_LOAD_SECONDS:=90}" "${DISRUPT_DRAIN_LOAD_SECONDS:=240}"
   if [[ -z ${KUBECTL:-} ]]; then KUBECTL=$(command -v oc || command -v kubectl || true); fi
   [[ -n $KUBECTL ]] || die "neither oc nor kubectl found in PATH"
@@ -196,10 +198,28 @@ cfg_on() { local v="CFG_${1//-/_}"; [[ ${!v:-} == true ]]; }
 cilium_pod_on() { "$K" -n "$CILIUM_NS" get pods -l k8s-app=cilium --field-selector "spec.nodeName=$1" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null; }
 cdbg() { local node=$1; shift; "$K" -n "$CILIUM_NS" exec "$(cilium_pod_on "$node")" -c cilium-agent -- cilium-dbg "$@"; }
 
+agent_ready_on() { local p; p=$(cilium_pod_on "$1"); [[ -n $p && $p != "$2" ]] && pod_is_ready "$CILIUM_NS" "$p"; }
+# node the disruptive suites drain: DISRUPT_NODE, else the first worker that is not also a control-plane node
+disrupt_target() {
+  local n
+  if [[ -n $DISRUPT_NODE ]]; then echo "$DISRUPT_NODE"; return; fi
+  for n in $WORKER_NODES; do [[ " $CP_NODES " == *" $n "* ]] || { echo "$n"; return; }; done
+}
+
 # Sum of restarts of all Cilium pods (agent, operator, envoy)
 cilium_restarts() {
   "$K" -n "$CILIUM_NS" get pods -o jsonpath='{range .items[*]}{range .status.containerStatuses[*]}{.restartCount}{"\n"}{end}{end}' 2>/dev/null | awk '{s+=$1} END {print s+0}'
 }
+
+# restart_counts <ns> [selector]: "pod/container count" per container. restarted <before> <after>: the containers that
+# restarted between two such lists. (A sum would be fooled by pods that a drain moves: their count starts at 0 again.)
+restart_counts() {
+  "$K" -n "$1" get pods ${2:+-l "$2"} -o json 2>/dev/null | python3 -c '
+import json, sys
+for p in json.load(sys.stdin)["items"]:
+    for c in p["status"].get("containerStatuses", []): print(p["metadata"]["name"] + "/" + c["name"], c["restartCount"])'
+}
+restarted() { awk 'NR == FNR {b[$1] = $2; next} $2 > b[$1] + 0 {printf "%s (%d times) ", $1, $2 - b[$1]}' <(printf '%s\n' "$1") <(printf '%s\n' "$2"); }
 
 # Count of agent log lines at level=error since <duration> across all agents (e.g. cilium_errors_since 10m)
 cilium_errors_since() {
@@ -318,6 +338,38 @@ pods_wide() { "$K" -n "$1" get pods -l "app=$2" -o jsonpath='{range .items[*]}{.
 svc_ip() { "$K" -n "$1" get svc "$2" -o jsonpath='{.spec.clusterIP}'; }
 lb_ip()  { "$K" -n "$1" get svc "$2" -o jsonpath='{.status.loadBalancer.ingress[0].ip}'; }
 
+# gen_cert <dir> <dns name> [more names]: self-signed tls.crt + tls.key
+gen_cert() {
+  local d=$1 cn=$2 san; shift; san=$(printf 'DNS:%s,' "$@")
+  openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj "/CN=$cn" -addext "subjectAltName=${san%,}" \
+    -keyout "$d/tls.key" -out "$d/tls.crt" >/dev/null 2>&1
+}
+tls_secret() { "$K" -n "$1" create secret tls "$2" --cert="$3/tls.crt" --key="$3/tls.key" --dry-run=client -o yaml | kapply >/dev/null; }
+
+ready_count() { local r; r=$(jp deploy "$2" -n "$1" -o jsonpath='{.status.readyReplicas}' 2>/dev/null); echo "${r:-0}"; }
+pod_count()   { "$K" -n "$1" get pods -l "app=$2" --no-headers 2>/dev/null | wc -l | tr -d ' '; }
+
+# leaked <ns> → "ceps=<n> ipam=<n>" still owned by the namespace (should be 0 after all pods are gone)
+leaked() {
+  local ns=$1 n c=0
+  for n in $ALL_NODES; do
+    c=$(( c + $(cdbg "$n" status -o jsonpath='{range .ipam.allocations.*}{@}{"\n"}{end}' 2>/dev/null | grep -c "^$ns/" || true) ))
+  done
+  echo "ceps=$("$K" -n "$ns" get ciliumendpoints --no-headers 2>/dev/null | wc -l | tr -d ' ') ipam=$c"
+}
+
+leak_check() { # leak_check <ID> <ns> <title>
+  local id=$1 ns=$2 title=$3 s r
+  if ! need_cilium; then skip "$id" "$title" "Cilium not present"; return; fi
+  s=$(now_ms)
+  while :; do
+    r=$(leaked "$ns")
+    if [[ $r == "ceps=0 ipam=0" ]]; then pass "$id" "$title" "released in $(ms2s $(( $(now_ms) - s )))s"; return; fi
+    if (( $(now_ms) - s > 90000 )); then fail "$id" "$title" "after 90s: $r (endpoints/IPs not released)"; return; fi
+    sleep 3
+  done
+}
+
 # --------------------------------------------------------------- traffic
 # hits <ns> <client-pod> <url> <n> [curl args] → prints one "Hostname=..." (or "ERR") per request, new TCP connection each
 hits() {
@@ -329,7 +381,7 @@ ext_sh() { # shellcheck disable=SC2086
   $EXT_SH "$1"; }
 # ext_hits <url> <n> [curl args] — same as hits() but from the external client
 ext_hits() {
-  ext_sh "i=0; while [ \$i -lt $2 ]; do i=\$((i+1)); r=\$(curl -s -m 3 ${3:-} '$1' 2>/dev/null | grep -m1 '^Hostname=' ); echo \${r:-ERR}; done"
+  ext_sh "i=0; while [ \$i -lt $2 ]; do i=\$((i+1)); r=\$(curl -s -m $EXT_MAX_TIME ${3:-} '$1' 2>/dev/null | grep -m1 '^Hostname=' ); echo \${r:-ERR}; done"
 }
 # load_loop: prints "<epoch_s> <http_code>" every ~0.2 s for <seconds>. Use with & and wait.
 #   pod_load <ns> <pod> <url> <seconds> > file &      ext_load <url> <seconds> [curl args] > file &
@@ -357,6 +409,18 @@ load_check() {
   metric "$id" "${title// /_}" "$out"
   if (( rc == 0 )); then pass "$id" "$title" "$out"; else fail "$id" "$title" "$out"; fi
   return $rc
+}
+
+# load_verdict <ID> <title> <load file>: PASS = no failed request; WARN = failures, but the last samples succeed again;
+# FAIL = traffic had not recovered at the end, or there were no samples
+load_verdict() {
+  local id=$1 title=$2 f=$3 out
+  out=$(python3 "$HELPERS" codes < "$f"); local rc=$?
+  metric "$id" "${title// /_}" "$out"
+  if [[ $out == "no samples" ]]; then fail "$id" "$title" "no samples (client lost?)"
+  elif (( rc == 0 )); then pass "$id" "$title" "$out"
+  elif tail -5 "$f" | awk '$2 !~ /^[23]/ {bad=1} END {exit bad}'; then warn "$id" "$title" "recovered, but $out"
+  else fail "$id" "$title" "not recovered: $out"; fi
 }
 
 # label_nodes <label k=v> <node,node,...>  /  unlabel_nodes <key> <nodes>

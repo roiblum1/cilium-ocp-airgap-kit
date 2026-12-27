@@ -9,6 +9,11 @@
   codes --max-failed N   stdin: "<epoch> <http_code>" lines   -> availability summary; rc=1 if too many failures
   in-range IP START STOP / in-cidr IP CIDR / overlap CIDR START STOP
   report RUN_DIR         -> writes RUN_DIR/report.md from results.tsv + metrics.tsv
+  ct-pods --conns N STATES        conntrack suite: does every pod hold N established connections, with data flowing? rc=1 if not
+  ct-table STATES TABLES          is every connection in the Cilium table of the client's node (OUT) and the server's node (IN)?
+  ct-kept BEFORE AFTER            are all connections of BEFORE still there in AFTER, with new data on them?
+  perf                   stdin: `cilium connectivity perf` log -> "<scenario> <node> <test>\t<value>\t<unit>" (mean of the samples)
+  pcap FILE IP [IP...]   packets in a capture file, and how many contain every IP; rc=1 if it is not a capture or none do
   panel-queries          stdin: Grafana /api/dashboards/uid/<uid> JSON -> "<panel>\t<promql>" with variables widened to .*
 """
 import collections
@@ -17,6 +22,7 @@ import ipaddress
 import json
 import math
 import os
+import struct
 import sys
 
 
@@ -188,6 +194,120 @@ def cmd_panel_queries():
     walk(dash.get("panels"))
 
 
+def ct_states(path):
+    """conntrack suite snapshot -> {pod ip: {node, sent, echoed, conns: {(client "ip:port", server "ip:port")}}}"""
+    def addr(h):  # /proc/net/tcp: little-endian hex IPv4 ":" hex port
+        ip, port = h.split(":")
+        return "%s:%d" % (".".join(str(b) for b in reversed(bytes.fromhex(ip))), int(port, 16))
+
+    pods, cur = {}, None
+    with open(path) as fh:
+        for line in fh:
+            f = line.split()
+            if not f:
+                continue
+            if f[0] == "POD":
+                cur = pods[f[1]] = {"node": f[2], "sent": 0, "echoed": 0, "conns": set()}
+            elif cur is not None and f[0].startswith("sent="):
+                cur["sent"], cur["echoed"] = (int(x.split("=")[1]) for x in f)
+            elif cur is not None and len(f) == 2 and ":" in f[0]:
+                cur["conns"].add((addr(f[0]), addr(f[1])))
+    return pods
+
+
+CT_LAG = 3  # lines a connection may be behind: a snapshot is taken 3 s after the last line is sent, busybox tail polls every 1 s
+
+
+def ct_node(pods, addr):
+    return pods.get(addr.rsplit(":", 1)[0], {}).get("node")
+
+
+def cmd_ct_pods(argv):
+    want, pods = int(argv[argv.index("--conns") + 1]), ct_states(argv[-1])
+    conns = [c for p in pods.values() for c in p["conns"]]
+    local = sum(ct_node(pods, c) == ct_node(pods, s) for c, s in conns)
+    short = {ip: len(p["conns"]) for ip, p in pods.items() if len(p["conns"]) != want}
+    stalled = [ip for ip, p in pods.items() if ip not in short and p["echoed"] < p["sent"] - CT_LAG]
+    print("pods=%d connections=%d (same node %d, other node %d)%s%s" % (
+        len(pods), len(conns), local, len(conns) - local,
+        "; %d pods without exactly %d: %s" % (len(short), want, dict(list(short.items())[:5])) if short else "",
+        "; no data on some connections of %d pods: %s" % (len(stalled), stalled[:5]) if stalled else ""))
+    sys.exit(1 if short or stalled or not pods else 0)
+
+
+def cmd_ct_table(argv):
+    pods, tables, node = ct_states(argv[0]), collections.defaultdict(set), None
+    with open(argv[1]) as fh:
+        for line in fh:
+            f = line.split()
+            if f[0] == "NODE":
+                node = f[1]
+            elif len(f) > 4 and f[3] == "->" and "Closing" not in line:  # TCP OUT <client> -> <server> expires=...
+                tables[node].add((f[1], f[2], f[4]))
+    conns = [c for p in pods.values() for c in p["conns"]]
+    no_out = [c for c in conns if ("OUT",) + c not in tables[ct_node(pods, c[0])]]
+    no_in = [c for c in conns if ("IN",) + c not in tables[ct_node(pods, c[1])]]
+    print("connections=%d in the client's node table=%d in the server's node table=%d%s" % (
+        len(conns), len(conns) - len(no_out), len(conns) - len(no_in),
+        "; missing e.g. %s" % " ".join("%s->%s" % c for c in (no_out + no_in)[:3]) if no_out or no_in else ""))
+    sys.exit(1 if no_out or no_in or not conns else 0)
+
+
+def cmd_ct_kept(argv):
+    a, b = ct_states(argv[0]), ct_states(argv[1])
+    before = {c for p in a.values() for c in p["conns"]}
+    after = {c for p in b.values() for c in p["conns"]}
+    lost = before - after
+    stalled = [ip for ip, p in b.items() if p["echoed"] < p["sent"] - CT_LAG or p["sent"] <= a.get(ip, p)["sent"]]
+    print("still open=%d/%d%s%s" % (
+        len(before & after), len(before), "; lost e.g. %s" % " ".join("%s->%s" % c for c in sorted(lost)[:3]) if lost else "",
+        "; no new data on some connections of %d pods: %s" % (len(stalled), stalled[:5]) if stalled else ""))
+    sys.exit(1 if lost or stalled or not before else 0)
+
+
+def usec(s):
+    """'31µs' / '2.8ms' / '1.2s' -> microseconds"""
+    for suffix, k in (("ms", 1e3), ("ns", 1e-3), ("s", 1e6)):
+        if s.endswith(suffix) and s[:-len(suffix)].replace(".", "", 1).isdigit():
+            return float(s[:-len(suffix)]) * k
+    return float(s.rstrip("s").rstrip("\u00b5\u03bcu"))
+
+
+def cmd_perf():
+    vals = collections.OrderedDict()
+    for line in sys.stdin:
+        f = [x.strip() for x in line.replace("\U0001f4cb", "").split("|")]
+        if len(f) < 5 or f[1] not in ("same-node", "other-node"):
+            continue
+        key = " ".join(f[:3])
+        if "STREAM" in f[2]:
+            vals.setdefault((key, "Mbit/s"), []).append(float(f[4]))
+        elif len(f) >= 11:
+            vals.setdefault((key, "op/s"), []).append(float(f[10]))
+            vals.setdefault((key + " p99", "us"), []).append(usec(f[9]))
+    for (key, unit), v in vals.items():
+        print("%s\t%.0f\t%s" % (key, sum(v) / len(v), unit))
+    sys.exit(0 if vals else 1)
+
+
+def cmd_pcap(argv):
+    with open(argv[0], "rb") as fh:
+        data = fh.read()
+    order = {b"\xd4\xc3\xb2\xa1": "<", b"\xa1\xb2\xc3\xd4": ">", b"\x4d\x3c\xb2\xa1": "<", b"\xa1\xb2\x3c\x4d": ">"}.get(data[:4])
+    if not order:
+        print("not a pcap file (%d bytes)" % len(data))
+        sys.exit(1)
+    ips, pos, n, match = [ipaddress.ip_address(x).packed for x in argv[1:]], 24, 0, 0
+    while pos + 16 <= len(data):
+        caplen = struct.unpack(order + "I", data[pos + 8:pos + 12])[0]
+        pkt = data[pos + 16:pos + 16 + caplen]
+        if len(pkt) < caplen:
+            break
+        n, match, pos = n + 1, match + all(ip in pkt for ip in ips), pos + 16 + caplen
+    print("%d packets, %d between the two pods, %d bytes" % (n, match, len(data)))
+    sys.exit(0 if match else 1)
+
+
 def cmd_report(run_dir):
     def read(name):
         path = os.path.join(run_dir, name)
@@ -251,6 +371,16 @@ def main():
         cmd_report(argv[0])
     elif cmd == "panel-queries":
         cmd_panel_queries()
+    elif cmd == "ct-pods":
+        cmd_ct_pods(argv)
+    elif cmd == "ct-table":
+        cmd_ct_table(argv)
+    elif cmd == "ct-kept":
+        cmd_ct_kept(argv)
+    elif cmd == "perf":
+        cmd_perf()
+    elif cmd == "pcap":
+        cmd_pcap(argv)
     else:
         print(__doc__)
         sys.exit(2)

@@ -4,13 +4,6 @@
 #   Part B  Gateway API (GatewayClass from GATEWAY_CLASS, or "cilium" when Accepted) — HTTPRoute matches, filters, splits, TLS, ReferenceGrant
 source "$E2E_DIR/lib/lb.sh"
 
-# gen_cert <dir> <cn> — self-signed wildcard cert for *.HOSTNAME_SUFFIX
-gen_cert() {
-  openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj "/CN=$2" -addext "subjectAltName=DNS:$2" \
-    -keyout "$1/tls.key" -out "$1/tls.crt" >/dev/null 2>&1
-}
-tls_secret() { "$K" -n "$1" create secret tls "$2" --cert="$3/tls.crt" --key="$3/tls.key" --dry-run=client -o yaml | kapply >/dev/null; }
-
 # hostname_prefix_dist <file> → "v1=<n> v2=<n> err=<n>"
 split_count() { awk '/^Hostname=v1-/ {a++} /^Hostname=v2-/ {b++} !/^Hostname=/ {e++} END {printf "v1=%d v2=%d err=%d", a, b, e}' "$1"; }
 

@@ -17,7 +17,7 @@ They answer four questions:
 1. **Does it work?** Can pods, Services, DNS, Routes and LoadBalancers reach each other?
 2. **Does it block?** Is traffic that a policy forbids really stopped?
 3. **Does it keep working during change?** Do rollouts, scaling, restarts and node drains lose requests?
-4. **Does it clean up and keep up?** Are IPs released, and can it handle many pods and Services at once?
+4. **Does it clean up and keep up?** Are IPs released, and can it handle many pods, Services and open connections at once?
 
 ## How every test works
 
@@ -63,14 +63,17 @@ Three simple tools do most of the work:
 | [`churn`](#churn-can-it-handle-many-pods-starting-and-stopping-c) | Can it handle many pods starting and stopping? | yes |
 | [`sts`](#sts-do-databases-and-other-stateful-apps-work-s) | Do databases and other stateful apps work? | yes |
 | [`services`](#services-does-load-balancing-inside-the-cluster-work-v) | Does load balancing inside the cluster work? | yes |
+| [`conntrack`](#conntrack-do-open-connections-stay-open-t) | Do open connections stay open? | yes |
 | [`netpol`](#netpol-do-network-policies-really-block-n) | Do network policies really block? | yes |
 | [`routes`](#routes-do-openshift-routes-work-r) | Do OpenShift Routes work? | yes |
+| [`capture`](#capture-can-we-debug-with-tcpdump-k) | Can we debug with tcpdump? | yes |
 | [`lb-l2`](#lb-l2-do-loadbalancer-ips-work-without-bgp-l) | Do LoadBalancer IPs work without BGP? | yes, needs free IPs |
 | [`lb-bgp`](#lb-bgp-do-loadbalancer-ips-work-with-bgp-b) | Do LoadBalancer IPs work with BGP? | yes, needs BGP peers |
 | [`gateway`](#gateway-does-http-routing-through-envoy-work-i-g) | Does HTTP routing through Envoy work? | yes |
 | [`perf`](#perf-how-fast-is-the-network-f) | How fast is the network? | no, it loads the nodes |
 | [`conformance`](#conformance-does-openshifts-own-test-suite-agree-x) | Does OpenShift's own test suite agree? | no, ask first |
 | [`disruption`](#disruption-do-users-notice-when-something-restarts-d) | Do users notice when something restarts? | no, ask first |
+| [`refill`](#refill-can-a-full-node-come-back-u) | Can a full node come back after a drain? | no, ask first |
 
 The letter in each heading below is the prefix of that suite's check IDs.
 
@@ -155,6 +158,22 @@ The letter in each heading below is the prefix of that suite's check IDs.
 - Scale from 3 pods to 1 and back during traffic, with zero failed requests (`V07`).
 - Create 100 Services at once and check that Cilium has programmed them all (`V08`).
 
+## conntrack: do open connections stay open? (T)
+
+**What:** every test pod opens 20 TCP connections to other pods and keeps them open.
+
+**Why:** the other suites open a connection, ask something and close it. Databases, message queues and connection pools keep theirs open for hours. Cilium remembers every connection in a table in the kernel (connection tracking, or conntrack). If an entry is missing or the table is full, open connections hang or break, and applications only say "connection reset".
+
+**How:**
+- Start 25 pods per node. Each connects to 20 other pods, half of them on its own node, and sends a little data every 3 s. On two nodes that is 1,000 connections.
+- Ask **every pod** how many of its connections are established (`T01`). It must be exactly 20.
+- Look up **every connection** in Cilium's table, on the client's node and on the server's node (`T02`).
+- Wait 2 minutes and look again. The same connections must still be there, with new data on each (`T03`). A broken connection is never reopened, so it can't go unnoticed.
+- With `ALLOW_DISRUPTIVE=1`, restart the Cilium agent on one node. The connections must survive that too (`T04`).
+- Report how full the table is (`T05`).
+
+For a long test, set `CONNTRACK_HOLD_SECONDS=28800` (8 hours).
+
 ## netpol: do network policies really block? (N)
 
 **What:** Kubernetes NetworkPolicy, plus Cilium's own policies for HTTP paths, DNS names and explicit deny.
@@ -179,10 +198,51 @@ The letter in each heading below is the prefix of that suite's check IDs.
 
 **How:**
 - Call an HTTP Route and an HTTPS Route from outside (`R01`, `R02`), and check that the router uses all pods (`R03`).
+- Test the three ways a Route can handle HTTPS:
+
+  | Type | Who handles the encryption | What we check |
+  |---|---|---|
+  | **edge** | The router. Traffic to the pod is plain HTTP | Plain HTTP is redirected, allowed or refused, as the Route says (`R06`); the Route can have its own certificate (`R07`) |
+  | **passthrough** | The pod. The router can't read the traffic | The user gets the pod's own certificate (`R08`) |
+  | **re-encrypt** | Both. The router opens a second encrypted connection to the pod | It works, and the router refuses a pod whose certificate it doesn't trust (`R09`) |
+
+- Test the common Route options: two paths on one host (`R10`), an 80/20 split between two Services (`R11`), sticky sessions with a cookie (`R12`) and an IP allow-list (`R13`).
 - Apply the policy from the OpenShift documentation that allows traffic from the router (`R04`). **With Cilium this gives a WARN, and that is expected:** the router uses the node's network, so Cilium sees it as a node and not as the `openshift-ingress` namespace. Some requests are blocked.
 - Apply the Cilium version of the same policy, `fromEntities: [host, remote-node]` (`R05`). It must work 30 times out of 30.
 
 **What to do about it:** if your applications use the documented policy, add the `R05` policy before you move them to Cilium.
+
+## capture: can we debug with tcpdump? (K)
+
+**What:** `tcpdump` on a node, started with `oc debug node/<node>`.
+
+**Why:** when something breaks, a network engineer wants to see the packets. Cilium handles packets inside the kernel in its own way, so it isn't obvious that tcpdump still sees them. Find that out before the incident.
+
+**How:** send requests between test pods while tcpdump runs on the nodes, then look for them in the captures.
+- tcpdump starts on every node (`K01`).
+- Pod traffic between two nodes is visible on both nodes (`K02`), and so is traffic between two pods on one node (`K03`). Both directions must be there for every connection.
+- On the physical network the pod packets are inside the VXLAN tunnel, and tcpdump can read them there (`K04`).
+- The capture can be saved as a file for Wireshark (`K06`).
+
+**Good to know when you debug:**
+- **Don't run `chroot /host` first.** RHCOS has no tcpdump; the debug pod has it.
+- **Filter on the pod's IP, not on the Service's IP.** Cilium replaces the Service IP before the packet is sent, so it normally never shows up (`K05` tells you how it is on your cluster).
+- Watch pod traffic live:
+
+  ```bash
+  oc debug node/<node> -- tcpdump -nn -l -i any host <pod IP>
+  ```
+- Watch pod packets on the physical network. Without `-T vxlan`, tcpdump takes them for another protocol:
+
+  ```bash
+  oc debug node/<node> -- tcpdump -nn -l -i any -T vxlan udp port 8472
+  ```
+- Save a file for Wireshark. Keep `--no-stdin` and `2>/dev/null` exactly there: without them the file is damaged.
+
+  ```bash
+  oc debug node/<node> --no-stdin -q -- sh -c \
+    'timeout 30 tcpdump -nn -U -w - -i any host <pod IP> 2>/dev/null' > capture.pcap
+  ```
 
 ## lb-l2: do LoadBalancer IPs work without BGP? (L)
 
@@ -220,11 +280,11 @@ The Gateway API part is skipped when Cilium's Gateway API is off, which is this 
 
 ## perf: how fast is the network? (F)
 
-**What:** bandwidth, latency and new connections per second, between pods and between nodes.
+**What:** bandwidth, latency and new connections per second, for two pods on the same node and for two pods on different nodes.
 
-**Why:** Cilium wraps traffic between nodes in VXLAN, which costs something. Comparing pod-to-pod with node-to-node shows how much.
+**Why:** the two paths are different. Between nodes, Cilium wraps the traffic in VXLAN and the network card is the limit. On one node nothing leaves the machine, and the CPU is the limit.
 
-**How:** run `cilium connectivity perf`. **PASS only means that the test finished.** There is no speed limit in the test, so a person must read the numbers and compare them with what the hardware should give.
+**How:** run `cilium connectivity perf`. `F02` reports pod to pod on the same node, `F03` between nodes, and `F04` compares both with the speed of the nodes without the pod network. **PASS only means that the test finished.** There is no speed limit in the test, so a person must read the numbers and compare them with what the hardware should give.
 
 ## conformance: does OpenShift's own test suite agree? (X)
 
@@ -249,18 +309,38 @@ The Gateway API part is skipped when Cilium's Gateway API is off, which is this 
 
 PASS means zero lost requests. WARN means some were lost but traffic recovered. This suite really restarts things, so it only runs with `ALLOW_DISRUPTIVE=1` and a person's approval.
 
+## refill: can a full node come back? (U)
+
+**What:** a node with 500 pods is drained and then uncordoned, so all 500 start on it at the same moment.
+
+**Why:** this is what every node goes through in an upgrade, and it is the hardest moment for the network plugin. Each pod needs an IP, a network connection and its policies, all at once. If Cilium is too slow, the upgrade of a large cluster takes hours. If it makes mistakes, some pods come back without a network.
+
+**How:**
+- Check whether the node can hold 500 pods at all (`U01`). **If it can't, the test uses as many as fit and gives a WARN.** See [500 pods per node](test-coverage.md#500-pods-per-node).
+- Fill the node (`U02`), then drain it (`U03`). Every IP must be released.
+- Uncordon it and time how long until all pods are ready (`U04`). "Ready" is strict here: a pod must first reach a Service by name, and then answer over the network itself.
+- Call every single pod from another node (`U05`). Every one must answer, each with its own IP. We also count the pods whose first network call failed.
+- Meanwhile, traffic between the other nodes must not lose a request (`U06`), and neither Cilium nor Multus, which calls Cilium for every new pod, may crash (`U07`).
+- Delete the pods and check that every IP is free again (`U08`).
+
+This suite drains a node, so it needs `ALLOW_DISRUPTIVE=1` and a person's approval. `REFILL_NODES=all` does every worker, one after the other.
+
 ## What our runs showed
 
-We ran the tests on two real OpenShift 5.0.6 clusters with open-source Cilium 1.20.6, on 2026-12-26. Full reports: [standalone cluster](validation/2026-12-26-openshift-5.0.6-cilium-1.20.6/README.md) and [hosted cluster](validation/2026-12-26-openshift-5.0.6-hosted-cluster-cilium-1.20.6/README.md).
+We ran the tests on two real OpenShift 5.0.6 clusters with open-source Cilium 1.20.6, on 2026-12-26 and 2026-12-27. Full reports: [standalone cluster](validation/2026-12-26-openshift-5.0.6-cilium-1.20.6/README.md), [hosted cluster](validation/2026-12-26-openshift-5.0.6-hosted-cluster-cilium-1.20.6/README.md) and [the suites added on 2026-12-27](validation/2026-12-27-openshift-5.0.6-new-suites/README.md).
 
 | | Standalone cluster | Hosted cluster |
 |---|---|---|
-| Result | 113 PASS, 2 FAIL, 1 WARN, 4 SKIP | 132 PASS, 3 FAIL, 2 WARN, 8 SKIP |
+| Result on 2026-12-26 | 113 PASS, 2 FAIL, 1 WARN, 4 SKIP | 132 PASS, 3 FAIL, 2 WARN, 8 SKIP |
+| 1,000 open TCP connections | all still open after 2 minutes | all still open after 2 minutes |
+| Pod traffic visible in tcpdump | yes | yes |
+| 219 pods back after a node drain | not run | all, with a working network, in 209 s |
 | 40 pods started at once | all ready in 4.7 s | all ready in 4.2 s |
 | Failed requests during rollouts and scaling | 0 | 0 |
 | Failed requests while Cilium agents restarted | not run | 0 of 1,734 |
 | Failed requests during a node drain | not run | 0 of 1,155 |
-| Speed between pods on different nodes | not run | 22.7 Gbit/s (node to node: 23.5) |
+| Speed between pods on different nodes | 19.4 Gbit/s (node to node: 20.0) | 22.7 Gbit/s (node to node: 23.5) |
+| Speed between pods on the same node | 10.1 Gbit/s with one connection, 42.2 with several | 11.1 Gbit/s with one connection, 44.0 with several |
 
 **The failures, explained**
 
@@ -270,7 +350,8 @@ We ran the tests on two real OpenShift 5.0.6 clusters with open-source Cilium 1.
 | `H09` (standalone) | All traffic tests passed. One check found old error lines in the logs, from the time of the installation | No |
 | `X03`, `ipBlock` test (hosted) | Cilium doesn't apply `ipBlock` rules to pod IPs. This is documented Cilium behaviour | **Check your policies:** select pods by label, not by IP |
 | `X03`, updated-pod test (hosted) | Failed in 1 of 3 runs. When you change a label on a **running** pod, the policy follows only after 8–34 s. New pods are not affected | **Know about it** if you use labels to isolate running pods |
-| `X02` (hosted) | Counts the two tests above, plus OpenShift checks that aren't about the network | No, beyond the two above |
+| `U03`, `U08` (hosted) | 219 pods started on one node at once. Multus, the OpenShift part that calls Cilium for every pod, ran out of threads and crashed. All pods came up, but slowly, and their IPs were released 8 to 10 minutes late | **Yes, if you want many pods per node.** Raise the limits first: [500 pods per node](test-coverage.md#500-pods-per-node) |
+| `X02` (hosted) | Counts the two conformance tests above, plus OpenShift checks that aren't about the network | No, beyond the two above |
 
 The updated-pod delay comes mostly from a random wait in Cilium (`identity-max-jitter`, 30 s by default). A fix has been proposed to the Cilium project: [cilium/cilium#50984](https://github.com/cilium/cilium/pull/50984).
 
@@ -281,6 +362,7 @@ Check these before you go to production:
 - **`lb-l2` and `lb-bgp` have not run on OpenShift yet**, only on a small test cluster with a simulated BGP router. Real ACI switches are untested.
 - **Isovalent's enterprise build has not been run** with these tests. The results above are for open-source Cilium.
 - **Upgrades are not automated.** `D06` only watches while a person does the upgrade.
+- **500 pods on one node have not been tested.** Our nodes allow 250, and that already showed the Multus problem above.
 - **Time and size.** The runs took hours on 2 nodes. They don't show what happens after weeks or on 100 nodes.
 - **Your own policies and applications.** The tests use simple pods. Try your real workloads too.
 - **Features this kit doesn't turn on,** such as IPv6, encryption, Egress Gateway and ClusterMesh.
@@ -295,6 +377,7 @@ The complete list is in [`test-coverage.md`](test-coverage.md#not-covered-known-
 | After a Cilium or OpenShift upgrade | `health`, `services`, `netpol`, `routes` |
 | After a firewall or switch change | `health`, `lb-l2`, `lb-bgp` |
 | Before moving applications from OVN-Kubernetes | `netpol`, `routes`, `conformance` |
-| Before production | everything, including `perf`, `conformance` and `disruption` |
+| Before you raise the number of pods per node | `refill`, `churn` |
+| Before production | everything, including `perf`, `conformance`, `disruption` and `refill` |
 
-`conformance` and `disruption` always need a person's approval first.
+`conformance`, `disruption` and `refill` always need a person's approval first.

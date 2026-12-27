@@ -3,7 +3,7 @@
 #
 #   ./e2e/run.sh list                 show suites
 #   ./e2e/run.sh preflight            always run this first
-#   ./e2e/run.sh all                  every suite except perf, conformance and disruption, in order
+#   ./e2e/run.sh all                  every suite except perf, conformance, disruption and refill, in order
 #   ./e2e/run.sh churn netpol         selected suites (names or numbers)
 #   ./e2e/run.sh report               rebuild results/<RUN_ID>/report.md
 #   ./e2e/run.sh teardown             delete everything the suites created (namespaces, pools, BGP objects, node labels)
@@ -24,14 +24,17 @@ SUITES=(
   "20-churn|churn|pod burst create/delete, soak cycles, IP/endpoint leaks, network-ready-at-start, rollout under load"
   "25-statefulset|sts|StatefulSet start-up, stable DNS, pod replacement, scale, rolling update under load"
   "30-services|services|ClusterIP balancing, affinity, traffic policies, NodePort, host-network, service programming bench"
+  "33-conntrack|conntrack|20 open TCP connections per pod: established, tracked by Cilium on both nodes, none breaks"
   "35-netpol|netpol|NetworkPolicy + CiliumNetworkPolicy (L3/L4/L7/FQDN), policy propagation time, Hubble drops"
-  "40-ocp-routes|routes|OpenShift Routes through the default router, router + NetworkPolicy"
+  "40-ocp-routes|routes|OpenShift Routes through the default router: HTTP, edge, passthrough, re-encrypt, route options, router + NetworkPolicy"
+  "45-capture|capture|tcpdump on a node through oc debug: pod traffic, VXLAN, pcap file"
   "50-lb-l2|lb-l2|LoadBalancer via L2 announcements: IPAM, ARP leader, reachability, balancing, failover"
   "60-lb-bgp|lb-bgp|LoadBalancer via BGP: sessions, advertisements, reachability, ECMP, failover"
   "70-ingress-gateway|gateway|Cilium Ingress (Envoy) and Gateway API routes, TLS, splits, rewrites"
-  "80-perf|perf|cilium connectivity perf (throughput/latency), optional"
+  "80-perf|perf|cilium connectivity perf (throughput/latency), pods on the same node and across nodes, optional"
   "85-conformance|conformance|OpenShift conformance: openshift-tests from the release (default suite openshift/network/third-party), optional"
   "90-disruption|disruption|agent/operator restart, node drain (+ reboot), watch during an upgrade, all with traffic; ALLOW_DISRUPTIVE=1, optional"
+  "95-refill|refill|a node full of pods (500) is drained and uncordoned, every pod must come back with network; ALLOW_DISRUPTIVE=1, optional"
 )
 
 usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; echo; list; }
@@ -77,7 +80,7 @@ main() {
   case $1 in
     teardown) teardown; exit 0;;
     report) python3 "$HELPERS" report "$RUN_DIR"; exit 0;;
-    all) set -- 00 10 15 20 25 30 35 40 50 60 70;;
+    all) set -- 00 10 15 20 25 30 33 35 40 45 50 60 70;;
   esac
   local a f
   for a in "$@"; do

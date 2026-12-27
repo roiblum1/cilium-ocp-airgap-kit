@@ -71,6 +71,17 @@ For the same suites in plain language, with the reason behind each one, read [`e
 | Backend scale under load | Scale backends 3→1→3 during traffic. PASS = 0 failed requests |
 | Service programming benchmark | `SVC_COUNT` Services in one apply: time until the last one is reachable; all present in the agent's BPF service map |
 
+### 5b. Connection tracking: `conntrack` (T00–T05)
+`CONNTRACK_PODS_PER_NODE` × nodes pods (default 25) each open `CONNTRACK_CONNS_PER_POD` (default 20) TCP connections to the pods after them in a list that alternates between the nodes. Every connection carries a line of data every 3 s, which the server echoes. A broken connection is not reopened.
+
+| What | How / pass criteria |
+|---|---|
+| Established (`T01`) | Read from `/proc/net/tcp` in every pod: exactly 20 established connections each, and data comes back on all of them |
+| Tracked (`T02`) | Every one of these connections (IP and port on both ends) is in `cilium-dbg bpf ct list global` as `OUT` on the client's node and as `IN` on the server's node, and not marked closing |
+| Kept (`T03`) | After `CONNTRACK_HOLD_SECONDS` (default 120) the same connections, with the same ports, are still established and carried new data |
+| Agent restart (`T04`, `ALLOW_DISRUPTIVE=1`) | Same as `T03` and `T02` after deleting one node's Cilium agent pod |
+| Table size (`T05`) | INFO: TCP entries and capacity per node |
+
 ### 6. Network policy: `netpol` (N01–N09)
 Every "blocked" expectation is checked via both the ClusterIP and the pod IP.
 
@@ -86,12 +97,33 @@ Every "blocked" expectation is checked via both the ClusterIP and the pod IP.
 | Visibility | `hubble observe --verdict DROPPED` shows the policy drops |
 | FQDN | `toFQDNs` allows exactly the internal FQDN (registry by default); in-cluster traffic not in the policy is blocked |
 
-### 7. OpenShift Routes: `routes` (R01–R05)
+### 7. OpenShift Routes: `routes` (R01–R14)
 | What | How / pass criteria |
 |---|---|
 | HTTP + edge-TLS Routes | Through the default IngressController from the external client |
 | Router balancing | roundrobin over 3 backends |
-| Router + NetworkPolicy | The OpenShift-documented "allow from openshift-ingress" policy. **Expected WARN with Cilium**: the host-network router is identity `host`/`remote-node`. R05 proves `fromEntities: [host, remote-node]` works |
+| Edge: plain HTTP (`R06`) | `Redirect` → 302 to https; `Allow` → 200 on both; `None` → https 200, http 503 |
+| Edge with its own certificate (`R07`) | The client accepts only the Route's certificate and gets 200 |
+| Passthrough (`R08`) | The client accepts only the certificate that the pod itself serves, and gets 200 |
+| Re-encrypt (`R09`) | 200 with the right `destinationCACertificate`; 503 with a wrong one |
+| Paths, weights (`R10`, `R11`) | `/` and `/alt` of one host reach different Services; an 80/20 split over 100 requests within ±10 points |
+| Sticky sessions (`R12`) | With the router's cookie 20 requests reach 1 pod, without it more than 1 |
+| IP allow-list (`R13`) | A listed client gets 200; an unlisted one has its connection closed (a timeout doesn't count) |
+| Client address (`R14`) | INFO: the `X-Forwarded-For` header the pod receives |
+| Router + NetworkPolicy (`R04`, `R05`) | The OpenShift-documented "allow from openshift-ingress" policy. **Expected WARN with Cilium**: the host-network router is identity `host`/`remote-node`. R05 proves `fromEntities: [host, remote-node]` works |
+
+`R04` and `R05` send their requests from a pod, always with a 3 s limit. When a policy blocks the router from a pod, HAProxy waits 5 s and then tries another pod, so a client with more patience never sees the problem.
+
+### 7b. Packet capture: `capture` (K01–K06)
+`tcpdump` through `oc debug node/<node>` while a client pod sends 10 requests to a pod on its own node, to a pod on another node, and to a Service. `CAPTURE_IMAGE` replaces OpenShift's debug image.
+
+| What | How / pass criteria |
+|---|---|
+| tcpdump available (`K01`) | `tcpdump --version` runs in the debug pod of every node; INFO: whether the host itself has it (RHCOS doesn't) |
+| Pod traffic (`K02`, `K03`) | Every connection's SYN and SYN-ACK are in the capture: across nodes on both nodes, and between two pods of one node |
+| Tunnel (`K04`) | The client's packets to the server are readable inside VXLAN (`-T vxlan`). SKIP without VXLAN |
+| Service IP (`K05`) | INFO: whether the ClusterIP shows up in a capture |
+| pcap file (`K06`) | A capture written to the bastion is a valid pcap with packets between the two pods |
 
 ### 8. LoadBalancer without BGP, L2 announcements: `lb-l2` (L01–L06)
 | What | How / pass criteria |
@@ -120,10 +152,10 @@ Every "blocked" expectation is checked via both the ClusterIP and the pod IP.
 | Cilium Ingress | Path routing, host routing, unknown host → 404, TLS termination, HTTP→HTTPS redirect on TLS hosts, Envoy balancing, default-deny blocks Envoy until `fromEntities: [ingress]` |
 | Gateway API (any GatewayClass; `cilium` when Accepted) | Gateway Programmed with an address from an LB pool; HTTPRoute Accepted/ResolvedRefs; path + header matches; unmatched → 404; **80/20 weighted split within ±10 points**; request/response header modifiers; URL rewrite; redirect 301; HTTPS listener; cross-namespace backend refused without and allowed with a ReferenceGrant |
 
-On OpenShift 4.22 with open-source Cilium 1.20, `G00` is **SKIP by design**: its Gateway API controller cannot run there (see `AGENTS.md` §5, item 1). Isovalent 1.19 does run on 4.22's CRDs, so there `G01`–`G07` are expected to run once `GatewayAPI` is approved (item 13). The same G-tests can target OpenShift's own Gateway implementation with `GATEWAY_CLASS=<name>`.
+On OpenShift 4.22 with open-source Cilium 1.20, `G00` is **SKIP by design**: its Gateway API controller cannot run there (see `AGENTS.md` §5, item 1). Isovalent 1.19 does run on 4.22's CRDs, so there `G01`–`G07` are expected to run once `GatewayAPI` is approved (item 15). The same G-tests can target OpenShift's own Gateway implementation with `GATEWAY_CLASS=<name>`.
 
-### 11. Performance (optional): `perf` (F01)
-`cilium connectivity perf`: netperf TCP_RR, TCP_CRR and TCP_STREAM (single and multi-stream), pod-to-pod and host-to-host, same node and across nodes. JSON results in artifacts.
+### 11. Performance (optional): `perf` (F01–F04)
+`cilium connectivity perf`: netperf TCP_RR, TCP_CRR and TCP_STREAM (single and multi-stream), pod-to-pod and host-to-host, same node and across nodes. JSON results in artifacts; the mean of the samples for every combination in the metrics. `F02` and `F03` PASS when all pod-to-pod numbers for the same node and across nodes were measured, and show them. `F04` (INFO) compares pods with the node's own network. There is no speed threshold.
 
 ### 12. OpenShift conformance (optional): `conformance` (X00–X03)
 OpenShift's own test binary, `openshift-tests` from the release's `tests` image, run in a pod inside the cluster (cluster-admin service account, labelled ClusterRoleBinding). The default suite is `openshift/network/third-party`, the network suite meant for third-party CNI plugins: on OpenShift 5.0.6 that is **77 `[sig-network]` tests** (DNS, Services incl. session affinity and NodePort, EndpointSlices, Netpol, HostPort, Proxy, pod networking). `CONFORMANCE_SUITE=openshift/conformance/parallel` runs the much larger general suite.
@@ -154,6 +186,44 @@ Traffic keeps running while Cilium and the nodes are disturbed. A web Deployment
 | D06 | With `DISRUPT_WATCH_MINUTES>0`: watch the cluster while a human runs an upgrade or MachineConfig rollout | No failed requests during the window (node states logged) |
 
 The suite always uncordons the node on exit. Run it only with a human's approval (`AGENTS.md` rule 2).
+
+### 14. Refill a drained node (optional, `ALLOW_DISRUPTIVE=1`): `refill` (U00–U08)
+Fills a node up to `REFILL_PODS_PER_NODE` pods in total (default 500, counting what already runs there), drains it, and uncordons it. The test pods are pinned to the node, so they wait as Pending and then all start at once.
+
+| ID | What | Pass criteria |
+|---|---|---|
+| U01 | Can the node hold that many pods? | maxPods and the free pod IPs allow it. Otherwise WARN, and the test runs with as many pods as fit |
+| U02 | Fill the node | All test pods Ready within `REFILL_TIMEOUT` |
+| U03 | `oc adm drain` | Drain completes (no `--force`), no test pod left on the node, all their IPs released within 90 s |
+| U04 | `oc adm uncordon` | All test pods Ready again on the node within `REFILL_TIMEOUT`. Metrics: time, pods/s, scheduled→network-ready percentiles |
+| U05 | Network of every pod | Called from another node, every pod answers and has its own IP. PASS if every pod's first request (DNS + Service) worked, WARN if some had to retry |
+| U06 | Traffic between the other nodes, from the drain until the end | As D01 |
+| U07 | Cilium and Multus | No Cilium container and no Multus container restarted. When Multus did, the detail says whether it ran out of threads. INFO: pod IPs in use |
+| U08 | Clean-up | Every test pod's IP released within 90 s after scaling to 0. If not, FAIL, and the suite waits up to 16 min to tell late (INFO) from never (a second FAIL) |
+
+The suite uncordons the node on exit. It needs a human's approval (`AGENTS.md` rule 2).
+
+#### 500 pods per node
+OpenShift allows 250 pods per node by default. For 500, look at three settings:
+
+| Setting | What 500 pods need | When you can change it |
+|---|---|---|
+| **maxPods** | 500 or more, in a `KubeletConfig` for the worker pool. On a hosted cluster the `KubeletConfig` goes into a ConfigMap listed in the NodePool's `spec.config` | Any time, but it restarts the nodes |
+| **Pod IPs per node** | This kit uses `/23` (`clusterPoolIPv4MaskSize: 23` and OpenShift's `hostPrefix: 23`): **510 IPs** per node, a few of them used by Cilium itself. On paper that is enough for 500 pods. In our test it was not: 219 pods used up all 510 for a while (see below). Use `/22` (1,022 IPs) or larger | **Only at installation.** Cilium does not support changing the mask size later |
+
+| **`podPidsLimit`** | More than the default 4,096, in the same `KubeletConfig`. It limits the processes and threads of every pod, **including Multus**, which runs one network plugin process for each pod that starts or stops. We have not tested a higher value yet | Any time, but it restarts the nodes |
+
+**What we measured (2026-12-27, bare-metal node with 80 CPUs, `/23`, default limits).** 219 test pods started at the same moment:
+- Multus reached the 4,096 limit and crashed (`failed to create new OS thread`), 5 times in the whole test: twice while the node filled, twice after the uncordon and once when all pods were deleted.
+- Every pod still came up with a working network (219 of 219), but it took 209 s. A burst of 40 pods needs about 4 s on the same nodes.
+- A crash in the middle of a pod start leaves the pod's IP reserved for 10 minutes. The retry takes another IP, so the node ran out: 510 of 510 in use, and pods had to wait for a free one.
+- A crash in the middle of a pod deletion means that Cilium is never told. Its own clean-up removed all 219 leftovers after 8 minutes.
+- Cilium also limits how fast it sets up new pods (its API rate limiter for `endpoint-create`, which adjusts itself). When we looked, our four nodes allowed a first burst of 13 to 24 pods and then 3 to 6 per second. On the drained node it refused 144 requests, which were tried again later. So even without the Multus crash, expect 500 pods on one node to take minutes. To see the limiter: `cilium-dbg metrics list -p api_limiter`.
+- Traffic between other nodes was not affected: 2,598 of 2,598 requests OK.
+
+A Go program starts more threads on a machine with more CPUs, so smaller nodes should reach the limit later. Run `refill` on your own hardware, and repeat it after changing any of these settings.
+
+So decide the number of pods per node before you install. A larger range per node also means fewer nodes: a `/14` cluster network holds 512 nodes with `/23` and 256 with `/22`.
 
 ## Benchmarks the report collects (`metrics.tsv`)
 - **Churn:** burst create/delete wall time, pods/s, and p50/p90/p99/max for create→scheduled, scheduled→network-ready, scheduled→container-start, create→ready (burst, soak, Job pods, StatefulSet)
@@ -222,6 +292,17 @@ Kit bugs found by this run and fixed in the same commit: `H09` on OpenShift need
 | conformance | `openshift-tests` `openshift/network/third-party`: **75–76 of 77 network tests pass** (3 runs). Always failing: the `ipBlock` overlap test (Cilium doesn't apply `ipBlock` to pod IPs, `AGENTS.md` §5 item 10). Once in 3 runs: "deny ingress access to updated pod" (a relabeled pod took longer than the test's 20 s to get its new identity; measured 8–23 s here, 16–34 s on the hub) |
 | disruption | **19/19 PASS**: 0 failed requests during agent restarts (1,734 requests) and a node drain (1,155); operator restart; node reboot back Ready in 197 s with Cilium OK and the pod CIDR kept |
 
+**C3. The new suites on both clusters from C and C2, 2026-12-27.** `conntrack`, `capture`, `refill`, the extended `routes` and `perf`. Details: [`validation/2026-12-27-openshift-5.0.6-new-suites/`](validation/2026-12-27-openshift-5.0.6-new-suites/).
+
+| Suite | Result |
+|---|---|
+| conntrack | Both clusters PASS: 1,000 of 1,000 connections established, tracked on both nodes and still open after 2 min. `T04` (agent restart) not run |
+| capture | Both clusters PASS |
+| routes | Both clusters 15 PASS, `R04` WARN (expected) |
+| perf | Both clusters PASS. Same node, one stream: 10.1 and 11.1 Gbit/s; across nodes: 19.4 and 22.7 Gbit/s |
+| churn, gateway | Standalone cluster, re-run because their shared code moved: 12 PASS and 9 PASS, no FAIL |
+| refill | Hosted cluster only, 250 pods (219 test pods): the drain, the refill and the network of all pods PASS; `U03` and `U08` FAIL (IPs released late, because Multus crashed, see [500 pods per node](#500-pods-per-node)). `U07` reported a Cilium restart that did not happen: a bug in the check, fixed since. **The fixed suite has not run on a cluster again yet**; its new checks were tested one by one |
+
 **D. Isovalent variant, `isovalent/` (2026-12-04).** Without a subscription bundle, only the parts that don't need one:
 
 | What | How | Result |
@@ -244,7 +325,8 @@ Not run anywhere yet, so the real cluster is the first time:
 - IPv6 / dual-stack, transparent encryption (WireGuard/IPsec), Egress Gateway, ClusterMesh, BGP pod-CIDR advertisement (native routing), Bandwidth Manager, host firewall: not enabled in this kit.
 - Multus secondary networks (macvlan/SR-IOV) next to Cilium.
 - How fast policy follows a label added to a running pod. No suite measures it; conformance on OpenShift 5.0.6 + Cilium 1.20.6 showed 8–34 s from the label to the new identity (`validation/2026-12-26-openshift-5.0.6-hosted-cluster-cilium-1.20.6/`).
+- 500 pods on one node have not been run yet: both validated clusters allow 250, and with 250 Multus already ran out of threads (see [500 pods per node](#500-pods-per-node)).
 - OpenShift upgrades, MachineConfig rollouts and Cilium upgrades with traffic running are not driven by the kit: `disruption` `D06` only watches while a human runs them. Node drain and reboot are covered by `D03`/`D04`.
-- Scale beyond the lab and long soaks (hours). Turn up `CHURN_*`, `DENSITY_PODS_PER_NODE`, `SVC_COUNT`, `CHURN_CYCLES` to stretch it.
+- Scale beyond the lab and long soaks (hours). Turn up `CHURN_*`, `DENSITY_PODS_PER_NODE`, `SVC_COUNT`, `CHURN_CYCLES`, `CONNTRACK_*` to stretch it.
 - GRPCRoute, TLSRoute, TCPRoute/UDPRoute, BackendTLSPolicy; Hubble UI.
 - Real Cisco ACI. BGP was validated against an FRR router with dynamic neighbors and ECMP. The leaf side is described in `aci-bgp-and-l2.md` and checked on the real fabric by `lb-bgp` (plus `BGP_PEER_SHOW`).

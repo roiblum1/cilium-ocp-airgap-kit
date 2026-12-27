@@ -167,6 +167,21 @@ IDs match `results.tsv` / `report.md`. `$VAR` in a title is filled in at run tim
 | V08 | $SVC_COUNT services created and the last one reachable |
 | V08 | services programmed in the BPF LB map ($n1) |
 
+## 33-conntrack
+
+33-conntrack: every test pod opens 20 TCP connections to other pods and keeps them open. Checks that all are established, that Cilium's connection-tracking table has each one on both nodes, and that none breaks while they stay open.
+
+| ID | Check |
+|---|---|
+| T00 | test pods Ready |
+| T01 | every pod holds $c established TCP connections |
+| T02 | Cilium tracks every connection on the client's and the server's node |
+| T05 | TCP conntrack table on $n |
+| T02 | Cilium tracks every connection |
+| T03 | no connection broke in ${CONNTRACK_HOLD_SECONDS}s and data still flows |
+| T04 | connections survive a Cilium agent restart |
+| T04 | still in the conntrack tables after the agent restart |
+
 ## 35-netpol
 
 35-netpol: Kubernetes NetworkPolicy (any CNI) + CiliumNetworkPolicy L7/FQDN/deny (Cilium only). Every "blocked" expectation is checked both via the ClusterIP and the pod IP.
@@ -201,18 +216,55 @@ IDs match `results.tsv` / `report.md`. `$VAR` in a title is filled in at run tim
 
 ## 40-ocp-routes
 
-40-ocp-routes: OpenShift Routes through the default IngressController (HAProxy router) with Cilium as CNI, including the router -> NetworkPolicy interaction that differs from OVN-Kubernetes.
+40-ocp-routes: OpenShift Routes through the default IngressController (HAProxy router) with Cilium as CNI: HTTP, edge, passthrough and re-encrypt TLS, route options, and the router -> NetworkPolicy interaction that differs from OVN-Kubernetes.
 
 | ID | Check |
 |---|---|
+| R06 | second backend Ready |
+| R06 | edge with Redirect: http goes to https |
+| R06 | edge with Allow: http and https both answer |
+| R06 | edge with None: https answers, http does not |
+| R07 | edge with its own certificate: the router serves that certificate |
+| R08 | passthrough: the client gets the pod's own certificate |
+| R09 | re-encrypt: answers over TLS on both sides |
+| R09 | re-encrypt: a pod certificate the route doesn't trust is refused |
+| R08 | TLS backend Ready |
+| R07 | routes with certificates (R07, R08, R09) |
+| R10 | path routing: / and /alt reach different Services |
+| R11 | weighted split 80/20 |
+| R12 | sticky sessions |
+| R13 | IP allow-list: a client that is not on the list is refused |
+| R13 | IP allow-list: a client on the list gets in |
+| R14 | client address the pod sees |
 | R00 | OpenShift Routes |
 | R00 | apps domain discovered |
 | R00 | router access |
 | R01 | http://$host answers |
 | R02 | https://$shost (edge) answers |
 | R03 | route roundrobin over $rep backends |
+| R04 | a pod reaches the route before any policy |
 | R04 | router reaches pods with the OpenShift allow-from-ingress policy |
 | R05 | router reaches pods with fromEntities [host, remote-node] |
+
+## 45-capture
+
+45-capture: can a person debug with tcpdump on a node? Runs tcpdump through `oc debug node/<node>` and checks that pod traffic is visible: between nodes, on one node, inside the VXLAN tunnel, and as a pcap file for Wireshark.
+
+| ID | Check |
+|---|---|
+| K00 | tcpdump through oc debug node |
+| K01 | oc debug node/$n has tcpdump |
+| K01 | tcpdump on the node itself, after chroot /host |
+| K00 | test pods Ready |
+| K00 | captures started |
+| K02 | pod to pod across nodes, on the client's node ($a) |
+| K02 | pod to pod across nodes, on the server's node ($b) |
+| K02 | pod to pod across nodes |
+| K03 | pod to pod on one node ($a) |
+| K04 | pod packets inside the VXLAN tunnel (UDP $port) |
+| K04 | pod packets inside the VXLAN tunnel |
+| K05 | what a request to a Service looks like in a capture |
+| K06 | capture saved as a pcap file on the bastion |
 
 ## 50-lb-l2
 
@@ -310,12 +362,15 @@ IDs match `results.tsv` / `report.md`. `$VAR` in a title is filled in at run tim
 
 ## 80-perf
 
-80-perf: `cilium connectivity perf` — netperf TCP_RR / TCP_CRR / TCP_STREAM, pod-to-pod and host-to-host, same node and across nodes. Optional (not part of `all`): it loads the nodes for several minutes.
+80-perf: `cilium connectivity perf` — netperf TCP_RR / TCP_CRR / TCP_STREAM, pod-to-pod and host-to-host, same node (F02) and across nodes (F03). Optional (not part of `all`): it loads the nodes for several minutes.
 
 | ID | Check |
 |---|---|
 | F00 | cilium connectivity perf |
 | F01 | cilium connectivity perf completed |
+| F02 | pod to pod on the same node measured |
+| F03 | pod to pod across nodes measured |
+| F04 | what the pod network costs, $place |
 
 ## 85-conformance
 
@@ -345,11 +400,13 @@ IDs match `results.tsv` / `report.md`. `$VAR` in a title is filled in at run tim
 | D00 | disruption suite |
 | D00 | test workload Ready |
 | D01 | agent on $n Ready again |
+| D01 | traffic from ${e%%:*} while the agent on $n restarts |
 | D02 | operator Ready again |
 | D02 | Service reaches all $(( rep + SCHED_COUNT )) backends after the operator restart |
 | D02 | pods created during the operator restart become Ready |
 | D03 | node drain |
 | D03 | $target drained |
+| D03 | traffic while $target drains |
 | D03 | web pods moved off $target and Ready |
 | D04 | $target back Ready after reboot |
 | D04 | Cilium agent Ready on $target |
@@ -361,6 +418,28 @@ IDs match `results.tsv` / `report.md`. `$VAR` in a title is filled in at run tim
 | D05 | from $target to the ClusterIP |
 | D05 | from another node to a new pod on $target |
 | D05 | new pod on $target Ready |
+| D06 | traffic from ${e%%:*} during the watch window |
 | D06 | node states during the watch |
 | D06 | watch during an upgrade |
+
+## 95-refill
+
+95-refill: a node full of pods (500 by default) is drained and uncordoned, so all of them start on it at once. Every pod must come back with a working network. Needs ALLOW_DISRUPTIVE=1. Optional (not in `all`).
+
+| ID | Check |
+|---|---|
+| U07 | Multus did not restart |
+| U01 | $node can hold $REFILL_PODS_PER_NODE pods |
+| U02 | $node filled: $n pods Ready |
+| U03 | $node drained: all $n test pods left it |
+| U03 | IPs of the drained pods released |
+| U04 | all $n pods are back on $node and Ready after the uncordon |
+| U05 | every pod has its own IP and answers from another node |
+| U05 | the network worked at the first try in every pod |
+| U06 | traffic between the other nodes while $node drains and refills |
+| U07 | no Cilium container restarted |
+| U07 | pod IPs in use when $node is full |
+| U08 | IPs released after the test pods are gone |
+| U08 | late clean-up by Cilium |
+| U00 | refill a drained node |
 

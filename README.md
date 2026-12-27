@@ -39,7 +39,7 @@ Both share the E2E suite (`e2e/`, preflight `P10` tells them apart), the monitor
 ├── e2e/                           END-TO-END VERIFICATION, both products (start with AGENTS.md)
 │   ├── run.sh                         runner: list | preflight | <suite> | all | report | teardown
 │   ├── config.env.example             every setting (copy to config.env)
-│   ├── suites/                        00-preflight … 90-disruption, one file per suite
+│   ├── suites/                        00-preflight … 95-refill, one file per suite
 │   ├── lib/                           shared bash + python helper
 │   └── tools/                         collect-debug.sh, gen-catalog.py, ovn-migration-inventory.sh
 ├── monitoring/                    Grafana dashboards (official, from the chart), ServiceMonitors, Grafana installer
@@ -107,15 +107,16 @@ A hosted cluster has no install-config and no day-0 manifests. Create the Hosted
 ```bash
 cp e2e/config.env.example e2e/config.env      # fill in REGISTRY, L2 pool, BGP peers (ASK the owners)
 export RUN_ID=$(date +%Y%m%d)-e2e
-./e2e/run.sh preflight && ./e2e/run.sh health  # then: monitoring churn sts services netpol routes lb-l2 lb-bgp gateway [perf]
+./e2e/run.sh preflight && ./e2e/run.sh health  # then: monitoring churn sts services conntrack netpol routes capture lb-l2 lb-bgp gateway [perf]
 ./e2e/run.sh report                            # e2e/results/$RUN_ID/report.md
 ./e2e/run.sh teardown
 ```
 The suites need only `oc`, bash 4.4+, python3 and curl on the bastion, plus the mirrored images. The connectivity and perf tests also use `packages/cilium`.
 
-Two optional suites go further, and both need a human's go-ahead (`AGENTS.md`, rule 2):
+Three optional suites go further, and all need a human's go-ahead (`AGENTS.md`, rule 2):
 - `./e2e/run.sh conformance` runs OpenShift's own network conformance tests (`openshift-tests`, suite `openshift/network/third-party`) in a pod in the cluster. A first run without `CONFORMANCE_IMAGE_REPO` writes the list of test images to mirror (about 235 MB).
 - `ALLOW_DISRUPTIVE=1 ./e2e/run.sh disruption` keeps traffic running while it restarts the Cilium agents and operator and drains a node (and reboots it, with `DISRUPT_REBOOT=1`).
+- `ALLOW_DISRUPTIVE=1 ./e2e/run.sh refill` fills a node with pods (500 if it can hold them), drains it and uncordons it, and checks that every pod comes back with a working network.
 
 ## Phase 5: monitoring
 The values file enables Cilium, Hubble and Envoy metrics.
@@ -126,6 +127,7 @@ The values file enables Cilium, Hubble and Envoy metrics.
 Details are in `monitoring/README.md`.
 
 ## Gotchas
+- **More than 250 pods per node: decide before you install.** 500 pods need `maxPods: 500` and a higher `podPidsLimit` (both can be changed later), and a `/22` of pod IPs per node. The range per node (`clusterPoolIPv4MaskSize` and OpenShift's `hostPrefix`, always the same number) can't be changed after installation. With the default limits, Multus already crashed in our test when 219 pods started at once. See `docs/test-coverage.md`, "500 pods per node".
 - **Gateway API:** Cilium 1.20's Gateway API controller needs Gateway API CRDs v1.6.1 or newer. OpenShift 4.22 ships v1.4.1 (5.0 ships v1.5.1, not tested with Cilium yet) and its admission policy blocks replacing them, so the values keep `gatewayAPI.enabled: false` and enable **Cilium Ingress** (same Envoy) instead. Isovalent 1.19 accepts 4.22's v1.4.1 (`isovalent/README.md`). See `AGENTS.md`, "Known limitations".
 - **Firewall between the VM and bare-metal segments:** UDP 8472 (VXLAN), TCP 4240 (health) plus ICMP, TCP 4244 (Hubble), TCP 9962-9965 (metrics), and TCP 179 from the bare-metal nodes to the leaves. The full contract list is in `docs/aci-bgp-and-l2.md` §3.4.
 - **MTU:** keep `MTU` in the values file at the lowest underlay MTU of both segments. If the VMs run at 1500 and the bare metal at 9000 and you let Cilium auto-detect, large pod packets between the two segments get dropped.

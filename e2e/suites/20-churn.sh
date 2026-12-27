@@ -25,9 +25,6 @@ $(secctx 8)
 EOF
 }
 
-ready_count() { local r; r=$(jp deploy "$2" -n "$1" -o jsonpath='{.status.readyReplicas}' 2>/dev/null); echo "${r:-0}"; }
-pod_count()   { "$K" -n "$1" get pods -l "app=$2" --no-headers 2>/dev/null | wc -l | tr -d ' '; }
-
 # scale_and_time <ns> <deploy> <replicas> <timeout> → sets T_MS; returns 1 on timeout
 scale_and_time() {
   local ns=$1 d=$2 want=$3 to=$4 start
@@ -39,27 +36,6 @@ scale_and_time() {
     while (( $(pod_count "$ns" "$d") > 0 )); do (( $(now_ms) - start > to * 1000 )) && { T_MS=$(( $(now_ms) - start )); return 1; }; sleep 1; done
   fi
   T_MS=$(( $(now_ms) - start ))
-}
-
-# leaked <ns> → "ceps=<n> ipam=<n>" still owned by the namespace (should be 0 after all pods are gone)
-leaked() {
-  local ns=$1 n c=0
-  for n in $ALL_NODES; do
-    c=$(( c + $(cdbg "$n" status -o jsonpath='{range .ipam.allocations.*}{@}{"\n"}{end}' 2>/dev/null | grep -c "^$ns/" || true) ))
-  done
-  echo "ceps=$("$K" -n "$ns" get ciliumendpoints --no-headers 2>/dev/null | wc -l | tr -d ' ') ipam=$c"
-}
-
-leak_check() { # leak_check <ID> <ns> <title>
-  local id=$1 ns=$2 title=$3 s r
-  if ! need_cilium; then skip "$id" "$title" "Cilium not present"; return; fi
-  s=$(now_ms)
-  while :; do
-    r=$(leaked "$ns")
-    if [[ $r == "ceps=0 ipam=0" ]]; then pass "$id" "$title" "released in $(ms2s $(( $(now_ms) - s )))s"; return; fi
-    if (( $(now_ms) - s > 90000 )); then fail "$id" "$title" "after 90s: $r (endpoints/IPs not released)"; return; fi
-    sleep 3
-  done
 }
 
 metrics_snapshot() { # metrics_snapshot <tag>

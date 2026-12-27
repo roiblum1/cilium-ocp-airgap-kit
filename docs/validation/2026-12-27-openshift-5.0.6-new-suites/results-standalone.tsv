@@ -1,0 +1,68 @@
+suite	id	status	title	detail
+conntrack	T00	PASS	test pods Ready	50 pods on 2 nodes
+conntrack	T01	PASS	every pod holds 20 established TCP connections	pods=50 connections=1000 (same node 500, other node 500), after 7.53s
+conntrack	T02	PASS	Cilium tracks every connection on the client's and the server's node	connections=1000 in the client's node table=1000 in the server's node table=1000
+conntrack	T05	INFO	TCP conntrack table on master-0.ocp.lab.example	83622 entries, room for 1180618
+conntrack	T05	INFO	TCP conntrack table on worker-0.ocp.lab.example	23917 entries, room for 1181032
+conntrack	T03	PASS	no connection broke in 120s and data still flows	still open=1000/1000
+conntrack	T04	SKIP	connections survive a Cilium agent restart	ALLOW_DISRUPTIVE=0
+capture	K01	PASS	oc debug node/master-0.ocp.lab.example has tcpdump	tcpdump version 4.99.0
+capture	K01	PASS	oc debug node/worker-0.ocp.lab.example has tcpdump	tcpdump version 4.99.0
+capture	K01	INFO	tcpdump on the node itself, after chroot /host	no: run it in the debug pod, without chroot
+capture	K02	PASS	pod to pod across nodes, on the client's node (master-0.ocp.lab.example)	10 connections, both directions; seen on: cilium_vxlan lxc179aa063cca4 
+capture	K02	PASS	pod to pod across nodes, on the server's node (worker-0.ocp.lab.example)	10 connections, both directions; seen on: cilium_vxlan lxc0f41fc56ee27 
+capture	K03	PASS	pod to pod on one node (master-0.ocp.lab.example)	20 connections, both directions; seen on: lxc179aa063cca4 lxc9d299cc153ac 
+capture	K04	PASS	pod packets inside the VXLAN tunnel (UDP 8472)	60 packets from the client to the server; tunnel packets per interface: eno12399np0: 100 
+capture	K05	INFO	what a request to a Service looks like in a capture	only the pod IP: Cilium replaces the ClusterIP before the packet is sent, so filter on the pod's IP
+capture	K06	PASS	capture saved as a pcap file on the bastion	artifacts/capture.pcap: 200 packets, 200 between the two pods, 25804 bytes. Command: oc debug node/master-0.ocp.lab.example --no-stdin -q -- sh -c 'timeout 30 tcpdump -nn -U -w - -i any host 10.128.2.172 2>/dev/null' > capture.pcap
+ocp-routes	R00	INFO	router access	ROUTER_IP <lab-ip>
+ocp-routes	R01	PASS	http://web-cil-e2e-routes.apps.ocp.lab.example answers	
+ocp-routes	R02	PASS	https://secure-cil-e2e-routes.apps.ocp.lab.example (edge) answers	after 1.31s
+ocp-routes	R03	PASS	route roundrobin over 3 backends	backends=3/3 requests=90 errors=0 max_dev=0% [web-bd57b6477-68pqx:30 web-bd57b6477-74ktx:30 web-bd57b6477-wwqx6:30]
+ocp-routes	R06	PASS	edge with Redirect: http goes to https	302
+ocp-routes	R06	PASS	edge with Allow: http and https both answer	
+ocp-routes	R06	PASS	edge with None: https answers, http does not	http 503
+ocp-routes	R07	PASS	edge with its own certificate: the router serves that certificate	200 web-bd57b6477-wwqx6
+ocp-routes	R08	PASS	passthrough: the client gets the pod's own certificate	200 tls-b46d75c7c-w8bv9
+ocp-routes	R09	PASS	re-encrypt: answers over TLS on both sides	after 5.57s
+ocp-routes	R09	PASS	re-encrypt: a pod certificate the route doesn't trust is refused	503
+ocp-routes	R10	PASS	path routing: / and /alt reach different Services	
+ocp-routes	R11	PASS	weighted split 80/20	web=80 alt=20 of 100
+ocp-routes	R12	PASS	sticky sessions	with the cookie 1 pod, without it 3 pods
+ocp-routes	R13	PASS	IP allow-list: a client that is not on the list is refused	connection closed
+ocp-routes	R14	INFO	client address the pod sees	RequestHeader=X-Forwarded-For:<lab-ip> (the TCP connection itself comes from the router)
+ocp-routes	R04	WARN	router reaches pods with the OpenShift allow-from-ingress policy	28/30 — expected with Cilium: the router uses hostNetwork, so Cilium sees identity host/remote-node, not namespace openshift-ingress; use the CiliumNetworkPolicy from R05
+ocp-routes	R05	PASS	router reaches pods with fromEntities [host, remote-node]	30/30
+perf	F01	PASS	cilium connectivity perf completed	results: artifacts/perf/
+perf	F02	PASS	pod to pod on the same node measured	one stream 10058 Mbit/s, several streams 42215 Mbit/s, 39523 requests/s on one connection (p99 36 us), 12204 new connections/s
+perf	F03	PASS	pod to pod across nodes measured	one stream 19437 Mbit/s, several streams 22536 Mbit/s, 17591 requests/s on one connection (p99 92 us), 4950 new connections/s
+perf	F04	INFO	what the pod network costs, same-node	pods reach 39% of the node's own single-stream bandwidth and 97% of its request rate
+perf	F04	INFO	what the pod network costs, other-node	pods reach 97% of the node's own single-stream bandwidth and 81% of its request rate
+churn	C00	INFO	scale	20 pods/node x 2 nodes = 40 pods per burst
+churn	C90	INFO	agent metrics (before, master-0.ocp.lab.example)	api_limiter_wait_duration_seconds api_call=endpoint-create value=max 60.000000;api_limiter_wait_duration_seconds api_call=endpoint-create value=mean 0.137608;endpoint_regeneration_time_stats_seconds scope=total status=success 8.855ms / 82.42ms / 530.2ms;
+churn	C01	PASS	burst create: 40 pods Ready	12.56s
+churn	C02	PASS	every burst pod has a unique IP	40
+churn	C02	PASS	one CiliumEndpoint per pod	40
+churn	C03	PASS	burst delete: all pods gone	8.07s
+churn	C03	PASS	endpoints and IPs released after burst delete	released in 29.74s
+churn	C04	PASS	soak cycles completed	up(s)=19.76 11.56 16.52 down(s)=8.19 9.42 13.96
+churn	C04	PASS	endpoints and IPs released after soak	released in 20.32s
+churn	C04	INFO	CiliumIdentities in cluster	217 (unused ones are garbage-collected after ~15 min)
+churn	C05	PASS	network works at container start	60/60 pods reached the ClusterIP on first try
+churn	C06	PASS	rollout finished	
+churn	C06	PASS	zero failed requests during rollout	samples=187 ok=187 failed=0 failure_window=0s codes={'200': 187}
+churn	C07	SKIP	density test	DENSITY_PODS_PER_NODE=0
+churn	C90	INFO	agent metrics (after, master-0.ocp.lab.example)	api_limiter_wait_duration_seconds api_call=endpoint-create value=max 60.000000;api_limiter_wait_duration_seconds api_call=endpoint-create value=mean 2.706393;endpoint_regeneration_time_stats_seconds scope=total status=success 8.86ms / 82.51ms / 545.4ms;
+churn	C08	PASS	no Cilium pod restarts during churn	total=20
+churn	C09	PASS	no level=error lines in agent logs during churn	
+ingress-gateway	I00	INFO	Cilium Ingress address	<lab-ip>:30843 (NodePort (no LB IP: set L2_POOL_* so the ingress service gets one))
+ingress-gateway	I01	PASS	Ingress /v1 -> v1	Hostname=v1-6dd77548b5-4f5rn
+ingress-gateway	I01	PASS	Ingress /v2 -> v2	Hostname=v2-784ff4f869-f8rlb
+ingress-gateway	I02	PASS	Ingress host b.e2e.lab.test -> v2	Hostname=v2-784ff4f869-f8rlb
+ingress-gateway	I02	PASS	unknown host -> 404	
+ingress-gateway	I03	PASS	Ingress TLS https://t.e2e.lab.test terminates and routes to v1	Hostname=v1-6dd77548b5-tktdm
+ingress-gateway	I03	PASS	http://t.e2e.lab.test redirects to https (TLS host)	http 301
+ingress-gateway	I04	PASS	Envoy balances /v1 over both v1 pods	backends=2/2 requests=60 errors=0 max_dev=7% [v1-6dd77548b5-4f5rn:32 v1-6dd77548b5-tktdm:28]
+ingress-gateway	I05	PASS	default-deny blocks Envoy -> backend	http 000
+ingress-gateway	I05	PASS	fromEntities: [ingress] lets Envoy through again	
+ingress-gateway	G00	SKIP	Gateway API	no usable GatewayClass: Cilium's Gateway API controller is off (enable-gateway-api is not true in cilium-config: gatewayAPI.enabled=false, the kit's open-source default; Isovalent also needs GatewayAPI in enterprise.featureGate.approved) — see AGENTS.md. Set GATEWAY_CLASS to test another implementation

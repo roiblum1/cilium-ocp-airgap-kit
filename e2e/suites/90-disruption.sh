@@ -9,18 +9,6 @@ dis_cleanup() {
   if [[ $KEEP_NS == 1 ]]; then log "KEEP_NS=1: keeping $DIS_NS"; else ns_delete "$DIS_NS"; fi
 }
 
-# dis_verdict <ID> <title> <load file>: PASS = no failed request; WARN = failures, but the last samples succeed again;
-# FAIL = traffic had not recovered at the end, or there were no samples
-dis_verdict() {
-  local id=$1 title=$2 f=$3 out
-  out=$(python3 "$HELPERS" codes < "$f"); local rc=$?
-  metric "$id" "${title// /_}" "$out"
-  if [[ $out == "no samples" ]]; then fail "$id" "$title" "no samples (client lost?)"
-  elif (( rc == 0 )); then pass "$id" "$title" "$out"
-  elif tail -5 "$f" | awk '$2 !~ /^[23]/ {bad=1} END {exit bad}'; then warn "$id" "$title" "recovered, but $out"
-  else fail "$id" "$title" "not recovered: $out"; fi
-}
-
 # dis_load_all <tag> <seconds>: one load loop from the client on every node (pids in DIS_PIDS, files in DIS_FILES)
 dis_load_all() {
   local tag=$1 secs=$2 p n _ip
@@ -34,7 +22,6 @@ dis_load_all() {
 }
 dis_wait_all() { local p; for p in "${DIS_PIDS[@]}"; do wait "$p"; done; }
 
-agent_ready_on() { local p; p=$(cilium_pod_on "$1"); [[ -n $p && $p != "$2" ]] && pod_is_ready "$CILIUM_NS" "$p"; }
 node_ready()     { [[ $(jp node "$1" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null) == "$2" ]]; }
 node_down()      { ! node_ready "$1" True; }
 operator_ready() { [[ $(jp -n "$CILIUM_NS" deploy cilium-operator -o jsonpath='{.status.readyReplicas}' 2>/dev/null) == "$(jp -n "$CILIUM_NS" deploy cilium-operator -o jsonpath='{.spec.replicas}' 2>/dev/null)" ]]; }
@@ -70,7 +57,7 @@ suite_main() {
       pass D01 "agent on $n Ready again" "$(ms2s $(( $(now_ms) - t0 )))s"; metric D01 "agent_restart_ready_$n" "$(ms2s $(( $(now_ms) - t0 )))" s
     else fail D01 "agent on $n Ready again" "not Ready after 300s"; fi
     dis_wait_all
-    local e; for e in "${DIS_FILES[@]}"; do dis_verdict D01 "traffic from ${e%%:*} while the agent on $n restarts" "${e#*:}"; done
+    local e; for e in "${DIS_FILES[@]}"; do load_verdict D01 "traffic from ${e%%:*} while the agent on $n restarts" "${e#*:}"; done
   done
 
   # ---------------------------------------------------------------- D02 operator restart
@@ -88,10 +75,7 @@ suite_main() {
   "$K" -n "$DIS_NS" scale deploy/web --replicas="$rep" >/dev/null; wait_ready "$DIS_NS" deploy/web 300
 
   # ---------------------------------------------------------------- D03 drain (+ D04 reboot)
-  local target=$DISRUPT_NODE cp
-  if [[ -z $target ]]; then
-    for n in $WORKER_NODES; do cp=0; for c in $CP_NODES; do [[ $n == "$c" ]] && cp=1; done; (( cp )) || { target=$n; break; }; done
-  fi
+  local target; target=$(disrupt_target)
   if [[ -z $target ]]; then skip D03 "node drain" "no worker that is not also a control-plane node; set DISRUPT_NODE"
   else
     step "D03 drain $target while the other nodes send traffic"
@@ -104,7 +88,7 @@ suite_main() {
       pass D03 "$target drained" "$(ms2s $(( $(now_ms) - t0 )))s"; metric D03 drain_seconds "$(ms2s $(( $(now_ms) - t0 )))" s
     else fail D03 "$target drained" "oc adm drain failed: $(tail -2 "$RUN_DIR/artifacts/disruption-drain.log" | tr '\n' ' ' | head -c 300)"; fi
     wait $lp
-    dis_verdict D03 "traffic while $target drains" "$lf"
+    load_verdict D03 "traffic while $target drains" "$lf"
     local left; left=$(pods_wide "$DIS_NS" web | awk -v t="$target" '$2 == t' | wc -l | tr -d ' ')
     [[ $left == 0 ]] && wait_ready "$DIS_NS" deploy/web 300 && pass D03 "web pods moved off $target and Ready" "$(pods_wide "$DIS_NS" web | wc -l | tr -d ' ') pods" \
       || fail D03 "web pods moved off $target and Ready" "$left still on $target, or not Ready"
@@ -156,7 +140,7 @@ suite_main() {
     local wp=$!
     dis_load_all watch $(( DISRUPT_WATCH_MINUTES * 60 ))
     dis_wait_all; wait "$wp"
-    local e; for e in "${DIS_FILES[@]}"; do dis_verdict D06 "traffic from ${e%%:*} during the watch window" "${e#*:}"; done
+    local e; for e in "${DIS_FILES[@]}"; do load_verdict D06 "traffic from ${e%%:*} during the watch window" "${e#*:}"; done
     info D06 "node states during the watch" "$(awk '{$1=""; print}' "$wf" | tr ' ' '\n' | grep -v -E '=True,$|^$' | sort | uniq -c | tr '\n' ';' | head -c 300)"
   else skip D06 "watch during an upgrade" "DISRUPT_WATCH_MINUTES=0"; fi
 }

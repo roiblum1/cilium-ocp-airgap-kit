@@ -47,7 +47,7 @@ Each suite counts once, with its last run. `disruption` and `refill` count twice
 | p99 latency | 32 µs | 56 µs |
 | New connections per second | 12,087 | 5,749 |
 
-One stream between two pods on the **same** node is slower than between two nodes. With several streams the same node is faster. The UPI cluster shows the same. We don't know the cause yet.
+One stream between two pods on the **same** node is slower than between two nodes. With several streams the same node is faster. The UPI cluster shows the same. Very likely cause: on one node, the sender's CPU core also does most of the receive work for the other pod, and that core is full. We reproduced this in a small VM, but have not verified it on these nodes yet: [why one stream is slower on the same node](../../test-coverage.md#why-one-stream-is-slower-on-the-same-node).
 
 ## Refill: a full node
 

@@ -344,6 +344,12 @@ We ran the tests on two real OpenShift 5.0.6 clusters with open-source Cilium 1.
 | Speed between pods on different nodes | 19.4 Gbit/s (node to node: 20.0) | 22.7 Gbit/s (node to node: 23.5) |
 | Speed between pods on the same node | 10.1 Gbit/s with one connection, 42.2 with several | 11.1 Gbit/s with one connection, 44.0 with several |
 
+**Why is one connection slower on the same node?** Only one very big transfer is slower. Normal traffic, with many small requests, is about twice as fast on the same node. For one big transfer, a single CPU core of the node does the sending and most of the receiving, and that core is full. Between two nodes, two servers share the work. We reproduced this in a small VM, but not on these nodes yet. Details: [why one stream is slower on the same node](test-coverage.md#why-one-stream-is-slower-on-the-same-node).
+
+**Why do the two clusters differ?**
+- **More tests on the hosted cluster:** `conformance`, `disruption` and `refill` ran only there. They add 50 PASS and 5 of its 6 FAIL.
+- **Speed between nodes:** the servers differ, not Cilium. Without pods, one connection gets 20.0 Gbit/s on the UPI cluster and 23.5 on the hosted one, and pods reach 96–97 % of that on both. With several connections they are almost equal (22.5 and 22.7). A likely reason, not tested: the UPI nodes are two different servers, and they also run the hosted cluster's control plane.
+
 **The failures, explained**
 
 | Check | What happened | Is it a problem? |

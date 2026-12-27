@@ -1,4 +1,4 @@
-# Cilium E2E report — run 20261226-hosted
+# Cilium E2E report: hosted cluster, OpenShift 5.0.6 + Cilium 1.20.6, 2026-12-26 and 2026-12-27
 
 | Cluster | |
 |---|---|
@@ -14,17 +14,21 @@
 | CFG_enable_bgp_control_plane | true |
 | CFG_enable_ingress_controller | true |
 
-**132 PASS · 3 FAIL · 2 WARN · 8 SKIP · 25 INFO**
+**189 PASS · 6 FAIL · 3 WARN · 10 SKIP · 34 INFO**
 
 ## Failures and warnings
 
 | Suite | ID | Status | Check | Detail |
 |---|---|---|---|---|
 | health | H05 | WARN | cluster networkType | Other |
-| monitoring | M04 | FAIL | ServiceMonitors present | missing: cilium-agent cilium-operator cilium-envoy hubble  — run monitoring/install.sh scrape (human approval) |
 | ocp-routes | R04 | WARN | router reaches pods with the OpenShift allow-from-ingress policy | 23/30 — expected with Cilium: the router uses hostNetwork, so Cilium sees identity host/remote-node, not namespace openshift-ingress; use the CiliumNetworkPolicy from R05 |
+| monitoring | M04 | FAIL | ServiceMonitors present | missing: cilium-agent cilium-operator cilium-envoy hubble  — run monitoring/install.sh scrape (human approval) |
 | conformance | X02 | FAIL | openshift-tests openshift/network/third-party completed without failures | rc=1 passed=1894 failed=6 flaky=24 skipped=40; first failures: [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability cleanup / [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability collection / [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability setup / [Monitor:legacy-test-framework-invariants-alerts][bz-apiserver-auth][invariant] alert/PodSecurityViolation should not be at or above info / [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] / [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy] |
 | conformance | X03 | FAIL | no [sig-network] test failed | 2 of 131 network tests failed: [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] / [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy] |
+| refill (219 test pods) | U01 | WARN | hc-worker-0 can hold 500 pods | no: maxPods=250, pod IPs 20/510 used. Testing with 250 pods instead (219 test pods + 31 already there); see docs/test-coverage.md, '500 pods per node' |
+| refill (219 test pods) | U03 | FAIL | IPs of the drained pods released | hc-worker-0: IPv4: 209/510 allocated from 10.132.0.0/23,  after 90s |
+| refill (219 test pods) | U07 | FAIL | no Cilium container restarted | restarts went 10 -> 6 |
+| refill (219 test pods) | U08 | FAIL | IPs released after the test pods are gone | hc-worker-0: IPv4: 326/510 allocated from 10.132.0.0/23,  after 90s |
 
 ## All checks
 
@@ -87,20 +91,6 @@
 | H09 | INFO | external tests excluded | set CT_EXTERNAL_TARGET (+ CT_EXTERNAL_IP/OTHER_IP/CIDR) to an internal target to include them |
 | H09 | PASS | cilium connectivity test | ✅ [cilium-test-1] All 63 tests (474 actions) successful, 75 tests skipped, 9 scenarios skipped.  |
 
-### monitoring
-
-| ID | Status | Check | Detail |
-|---|---|---|---|
-| M01 | PASS | agent metrics | prometheus-serve-addr=:9962 |
-| M01 | PASS | operator metrics | :9963 |
-| M01 | PASS | hubble metrics | dns:labelsContext=source_namespace,destination_namespace drop:labelsContext=source_namespace,destination_namespace tcp:labelsContext=source_namespace,destination_namespace flow:labelsContext=source_namespace,destination_namespace port-distribution:labelsContext=source_namespace,destination_namespace icmp:labelsContext=source_namespace,destination_namespace httpV2:exemplars=true;labelsContext=source_ip,source_namespace,source_workload,destination_ip,destination_namespace,destination_workload,traffic_direction |
-| M02 | PASS | agent :9962 on hc-worker-0 | 1897 samples |
-| M02 | PASS | operator :9963 | 278 samples |
-| M02 | PASS | hubble :9965 on hc-worker-0 | 466 samples |
-| M02 | PASS | envoy :9964 on hc-worker-0 | 3232 samples |
-| M03 | PASS | Services with endpoints: cilium-agent cilium-operator hubble-metrics cilium-envoy |  |
-| M04 | FAIL | ServiceMonitors present | missing: cilium-agent cilium-operator cilium-envoy hubble  — run monitoring/install.sh scrape (human approval) |
-
 ### churn
 
 | ID | Status | Check | Detail |
@@ -157,6 +147,19 @@
 | V08 | PASS | 100 services created and the last one reachable | 110.82s |
 | V08 | PASS | services programmed in the BPF LB map (hc-worker-0) | 100 ClusterIP frontends |
 
+### conntrack
+
+| ID | Status | Check | Detail |
+|---|---|---|---|
+| T00 | PASS | test pods Ready | 50 pods on 2 nodes |
+| T01 | PASS | every pod holds 20 established TCP connections | pods=50 connections=1000 (same node 500, other node 500), after 8.19s |
+| T02 | PASS | Cilium tracks every connection on the client's and the server's node | connections=1000 in the client's node table=1000 in the server's node table=1000 |
+| T05 | INFO | TCP conntrack table on hc-worker-0 | 8204 entries, room for 1181032 |
+| T05 | INFO | TCP conntrack table on hc-worker-1 | 196403 entries, room for 1181036 |
+| T03 | PASS | no connection broke in 120s and data still flows | still open=1000/1000 |
+| T04 | PASS | connections survive a Cilium agent restart | hc-worker-0: still open=1000/1000 |
+| T04 | PASS | still in the conntrack tables after the agent restart | connections=1000 in the client's node table=1000 in the server's node table=1000 |
+
 ### netpol
 
 | ID | Status | Check | Detail |
@@ -191,10 +194,36 @@
 |---|---|---|---|
 | R00 | INFO | router access | ROUTER_IP <worker-0-ip> |
 | R01 | PASS | http://web-cil-e2e-routes.apps.hc.cluster.example answers |  |
-| R02 | PASS | https://secure-cil-e2e-routes.apps.hc.cluster.example (edge) answers | after 4.00s |
-| R03 | PASS | route roundrobin over 3 backends | backends=3/3 requests=90 errors=0 max_dev=3% [web-bd57b6477-6z587:30 web-bd57b6477-v7h5j:29 web-bd57b6477-w7tcp:31] |
+| R02 | PASS | https://secure-cil-e2e-routes.apps.hc.cluster.example (edge) answers | after 1.85s |
+| R03 | PASS | route roundrobin over 3 backends | backends=3/3 requests=90 errors=0 max_dev=0% [web-bd57b6477-fbqg5:30 web-bd57b6477-gccf5:30 web-bd57b6477-zd4qw:30] |
+| R06 | PASS | edge with Redirect: http goes to https | 302 |
+| R06 | PASS | edge with Allow: http and https both answer |  |
+| R06 | PASS | edge with None: https answers, http does not | http 503 |
+| R07 | PASS | edge with its own certificate: the router serves that certificate | 200 web-bd57b6477-zd4qw |
+| R08 | PASS | passthrough: the client gets the pod's own certificate | 200 tls-b46d75c7c-fndvx |
+| R09 | PASS | re-encrypt: answers over TLS on both sides | after 1.41s |
+| R09 | PASS | re-encrypt: a pod certificate the route doesn't trust is refused | 503 |
+| R10 | PASS | path routing: / and /alt reach different Services |  |
+| R11 | PASS | weighted split 80/20 | web=80 alt=20 of 100 |
+| R12 | PASS | sticky sessions | with the cookie 1 pod, without it 3 pods |
+| R13 | PASS | IP allow-list: a client that is not on the list is refused | connection closed |
+| R14 | INFO | client address the pod sees | RequestHeader=X-Forwarded-For:<lab-ip> (the TCP connection itself comes from the router) |
 | R04 | WARN | router reaches pods with the OpenShift allow-from-ingress policy | 23/30 — expected with Cilium: the router uses hostNetwork, so Cilium sees identity host/remote-node, not namespace openshift-ingress; use the CiliumNetworkPolicy from R05 |
 | R05 | PASS | router reaches pods with fromEntities [host, remote-node] | 30/30 |
+
+### capture
+
+| ID | Status | Check | Detail |
+|---|---|---|---|
+| K01 | PASS | oc debug node/hc-worker-0 has tcpdump | tcpdump version 4.99.0 |
+| K01 | PASS | oc debug node/hc-worker-1 has tcpdump | tcpdump version 4.99.0 |
+| K01 | INFO | tcpdump on the node itself, after chroot /host | no: run it in the debug pod, without chroot |
+| K02 | PASS | pod to pod across nodes, on the client's node (hc-worker-0) | 10 connections, both directions; seen on: cilium_vxlan lxcd32c96e15818  |
+| K02 | PASS | pod to pod across nodes, on the server's node (hc-worker-1) | 10 connections, both directions; seen on: cilium_vxlan lxc1146d2efb347  |
+| K03 | PASS | pod to pod on one node (hc-worker-0) | 20 connections, both directions; seen on: lxc04b117a80fdc lxcd32c96e15818  |
+| K04 | PASS | pod packets inside the VXLAN tunnel (UDP 8472) | 60 packets from the client to the server; tunnel packets per interface: eno12399np0: 100  |
+| K05 | INFO | what a request to a Service looks like in a capture | only the pod IP: Cilium replaces the ClusterIP before the packet is sent, so filter on the pod's IP |
+| K06 | PASS | capture saved as a pcap file on the bastion | artifacts/capture.pcap: 200 packets, 200 between the two pods, 25724 bytes. Command: oc debug node/hc-worker-0 --no-stdin -q -- sh -c 'timeout 30 tcpdump -nn -U -w - -i any host 10.132.2.17 2>/dev/null' > capture.pcap |
 
 ### lb-l2
 
@@ -224,11 +253,29 @@
 | I05 | PASS | fromEntities: [ingress] lets Envoy through again |  |
 | G00 | SKIP | Gateway API | no usable GatewayClass: 'cilium' is missing/not Accepted (Cilium 1.20 needs Gateway API >= v1.6.1 CRDs; OpenShift 4.22 ships v1.4.1 — see AGENTS.md). Set GATEWAY_CLASS to test another implementation |
 
+### monitoring
+
+| ID | Status | Check | Detail |
+|---|---|---|---|
+| M01 | PASS | agent metrics | prometheus-serve-addr=:9962 |
+| M01 | PASS | operator metrics | :9963 |
+| M01 | PASS | hubble metrics | dns:labelsContext=source_namespace,destination_namespace drop:labelsContext=source_namespace,destination_namespace tcp:labelsContext=source_namespace,destination_namespace flow:labelsContext=source_namespace,destination_namespace port-distribution:labelsContext=source_namespace,destination_namespace icmp:labelsContext=source_namespace,destination_namespace httpV2:exemplars=true;labelsContext=source_ip,source_namespace,source_workload,destination_ip,destination_namespace,destination_workload,traffic_direction |
+| M02 | PASS | agent :9962 on hc-worker-0 | 1897 samples |
+| M02 | PASS | operator :9963 | 278 samples |
+| M02 | PASS | hubble :9965 on hc-worker-0 | 466 samples |
+| M02 | PASS | envoy :9964 on hc-worker-0 | 3232 samples |
+| M03 | PASS | Services with endpoints: cilium-agent cilium-operator hubble-metrics cilium-envoy |  |
+| M04 | FAIL | ServiceMonitors present | missing: cilium-agent cilium-operator cilium-envoy hubble  — run monitoring/install.sh scrape (human approval) |
+
 ### perf
 
 | ID | Status | Check | Detail |
 |---|---|---|---|
 | F01 | PASS | cilium connectivity perf completed | results: artifacts/perf/ |
+| F02 | PASS | pod to pod on the same node measured | one stream 11140 Mbit/s, several streams 43972 Mbit/s, 40225 requests/s on one connection (p99 32 us), 12087 new connections/s |
+| F03 | PASS | pod to pod across nodes measured | one stream 22700 Mbit/s, several streams 22723 Mbit/s, 19607 requests/s on one connection (p99 56 us), 5749 new connections/s |
+| F04 | INFO | what the pod network costs, same-node | pods reach 45% of the node's own single-stream bandwidth and 106% of its request rate |
+| F04 | INFO | what the pod network costs, other-node | pods reach 96% of the node's own single-stream bandwidth and 90% of its request rate |
 
 ### conformance
 
@@ -244,7 +291,7 @@
 | X02 | FAIL | openshift-tests openshift/network/third-party completed without failures | rc=1 passed=1894 failed=6 flaky=24 skipped=40; first failures: [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability cleanup / [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability collection / [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability setup / [Monitor:legacy-test-framework-invariants-alerts][bz-apiserver-auth][invariant] alert/PodSecurityViolation should not be at or above info / [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] / [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy] |
 | X03 | FAIL | no [sig-network] test failed | 2 of 131 network tests failed: [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] / [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy] |
 
-### disruption
+### disruption (with reboot, 2026-12-26)
 
 | ID | Status | Check | Detail |
 |---|---|---|---|
@@ -267,6 +314,60 @@
 | D05 | PASS | from hc-worker-0 to the ClusterIP | 20/20 |
 | D05 | PASS | from another node to a new pod on hc-worker-0 | 20/20 |
 | D06 | SKIP | watch during an upgrade | DISRUPT_WATCH_MINUTES=0 |
+
+### disruption (no reboot, 2026-12-27)
+
+| ID | Status | Check | Detail |
+|---|---|---|---|
+| D00 | PASS | test workload Ready | web x4 (PDB maxUnavailable 1), one client per node |
+| D01 | PASS | agent on hc-worker-0 Ready again | 13.08s |
+| D01 | PASS | traffic from hc-worker-0 while the agent on hc-worker-0 restarts | samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434} |
+| D01 | PASS | traffic from hc-worker-1 while the agent on hc-worker-0 restarts | samples=430 ok=430 failed=0 failure_window=0s codes={'200': 430} |
+| D01 | PASS | agent on hc-worker-1 Ready again | 17.25s |
+| D01 | PASS | traffic from hc-worker-0 while the agent on hc-worker-1 restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |
+| D01 | PASS | traffic from hc-worker-1 while the agent on hc-worker-1 restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |
+| D02 | PASS | operator Ready again | 7.03s |
+| D02 | PASS | Service reaches all 6 backends after the operator restart | backends=6/6 requests=300 errors=0 max_dev=36% [web-bd57b6477-ccn54:39 web-bd57b6477-cnf5p:68 web-bd57b6477-h29nn:65 web-bd57b6477-ppvlc:53 web-bd57b6477-q67fh:32 web-bd57b6477-rxshg:43] |
+| D03 | PASS | hc-worker-0 drained | 162.47s |
+| D03 | PASS | traffic while hc-worker-0 drains | samples=1158 ok=1158 failed=0 failure_window=0s codes={'200': 1158} |
+| D03 | PASS | web pods moved off hc-worker-0 and Ready | 4 pods |
+| D04 | SKIP | node reboot | DISRUPT_REBOOT=0 |
+| D05 | PASS | from hc-worker-0 to the ClusterIP | 20/20 |
+| D05 | PASS | from another node to a new pod on hc-worker-0 | 20/20 |
+| D06 | SKIP | watch during an upgrade | DISRUPT_WATCH_MINUTES=0 |
+
+### refill (219 test pods)
+
+| ID | Status | Check | Detail |
+|---|---|---|---|
+| U01 | WARN | hc-worker-0 can hold 500 pods | no: maxPods=250, pod IPs 20/510 used. Testing with 250 pods instead (219 test pods + 31 already there); see docs/test-coverage.md, '500 pods per node' |
+| U02 | PASS | hc-worker-0 filled: 219 pods Ready | 101.72s |
+| U03 | PASS | hc-worker-0 drained: all 219 test pods left it | 203.03s |
+| U03 | FAIL | IPs of the drained pods released | hc-worker-0: IPv4: 209/510 allocated from 10.132.0.0/23,  after 90s |
+| U04 | PASS | all 219 pods are back on hc-worker-0 and Ready after the uncordon | 209.17s |
+| U05 | PASS | every pod has its own IP and answers from another node | 219/219 |
+| U05 | PASS | the network worked at the first try in every pod | 219 pods |
+| U06 | PASS | traffic between the other nodes while hc-worker-0 drains and refills | samples=2598 ok=2598 failed=0 failure_window=0s codes={'200': 2598} |
+| U07 | FAIL | no Cilium container restarted | restarts went 10 -> 6 |
+| U07 | INFO | pod IPs in use when hc-worker-0 is full | IPv4: 326/510 allocated from 10.132.0.0/23 |
+| U08 | FAIL | IPs released after the test pods are gone | hc-worker-0: IPv4: 326/510 allocated from 10.132.0.0/23,  after 90s |
+
+### refill (101 test pods)
+
+| ID | Status | Check | Detail |
+|---|---|---|---|
+| U01 | PASS | hc-worker-0 can hold 130 pods | maxPods=250, pod IPs=510: 101 test pods + 29 already there |
+| U02 | PASS | hc-worker-0 filled: 101 pods Ready | 19.13s |
+| U03 | PASS | hc-worker-0 drained: all 101 test pods left it | 174.63s |
+| U03 | PASS | IPs of the drained pods released | hc-worker-0, 5.46s |
+| U04 | PASS | all 101 pods are back on hc-worker-0 and Ready after the uncordon | 16.24s |
+| U05 | PASS | every pod has its own IP and answers from another node | 101/101 |
+| U05 | PASS | the network worked at the first try in every pod | 101 pods |
+| U06 | PASS | traffic between the other nodes while hc-worker-0 drains and refills | samples=999 ok=999 failed=0 failure_window=0s codes={'200': 999} |
+| U07 | PASS | no Cilium container restarted |  |
+| U07 | INFO | pod IPs in use when hc-worker-0 is full | IPv4: 119/510 allocated from 10.132.0.0/23 |
+| U08 | PASS | IPs released after the test pods are gone | hc-worker-0, 5.66s |
+| U07 | PASS | Multus did not restart |  |
 
 ## Metrics
 
@@ -304,21 +405,69 @@
 | services | V07 | zero_failed_requests_while_backends_scale | samples=191 ok=191 failed=0 failure_window=0s codes={'200': 191} |  |
 | services | V08 | svc_create_to_last_reachable | 110.80 | s |
 | services | V08 | svc_delete | 60.05 | s |
+| conntrack | T05 | ct_tcp_entries_hc-worker-0 | 8204 | of 1181032 |
+| conntrack | T05 | ct_tcp_entries_hc-worker-1 | 196403 | of 1181036 |
 | netpol | N02 | policy_deny_propagation | 4.52 | s |
 | netpol | N03 | policy_allow_propagation | 3.89 | s |
-| ocp-routes | R03 | route_roundrobin_over_3_backends | backends=3/3 requests=90 errors=0 max_dev=3% [web-bd57b6477-6z587:30 web-bd57b6477-v7h5j:29 web-bd57b6477-w7tcp:31] |  |
+| ocp-routes | R03 | route_roundrobin_over_3_backends | backends=3/3 requests=90 errors=0 max_dev=0% [web-bd57b6477-fbqg5:30 web-bd57b6477-gccf5:30 web-bd57b6477-zd4qw:30] |  |
 | ingress-gateway | I04 | Envoy_balances_/v1_over_both_v1_pods | backends=2/2 requests=60 errors=0 max_dev=10% [v1-6dd77548b5-65kbx:27 v1-6dd77548b5-ggdsb:33] |  |
-| perf | F01 | perf | 📋 host-to-host    / other-node / TCP_STREAM_MULTI   / 10s             / 23536.59      |  |
+| perf | F01 | pod-to-pod same-node TCP_CRR | 12087 | op/s |
+| perf | F01 | pod-to-pod same-node TCP_CRR p99 | 134 | us |
+| perf | F01 | pod-to-pod same-node TCP_RR | 40225 | op/s |
+| perf | F01 | pod-to-pod same-node TCP_RR p99 | 32 | us |
+| perf | F01 | host-to-host same-node TCP_CRR | 13414 | op/s |
+| perf | F01 | host-to-host same-node TCP_CRR p99 | 103 | us |
+| perf | F01 | host-to-host same-node TCP_RR | 37803 | op/s |
+| perf | F01 | host-to-host same-node TCP_RR p99 | 32 | us |
+| perf | F01 | pod-to-pod other-node TCP_CRR | 5749 | op/s |
+| perf | F01 | pod-to-pod other-node TCP_CRR p99 | 270 | us |
+| perf | F01 | pod-to-pod other-node TCP_RR | 19607 | op/s |
+| perf | F01 | pod-to-pod other-node TCP_RR p99 | 56 | us |
+| perf | F01 | host-to-host other-node TCP_CRR | 6927 | op/s |
+| perf | F01 | host-to-host other-node TCP_CRR p99 | 242 | us |
+| perf | F01 | host-to-host other-node TCP_RR | 21805 | op/s |
+| perf | F01 | host-to-host other-node TCP_RR p99 | 53 | us |
+| perf | F01 | pod-to-pod same-node TCP_STREAM | 11140 | Mbit/s |
+| perf | F01 | pod-to-pod same-node TCP_STREAM_MULTI | 43972 | Mbit/s |
+| perf | F01 | host-to-host same-node TCP_STREAM | 24748 | Mbit/s |
+| perf | F01 | host-to-host same-node TCP_STREAM_MULTI | 100730 | Mbit/s |
+| perf | F01 | pod-to-pod other-node TCP_STREAM | 22700 | Mbit/s |
+| perf | F01 | pod-to-pod other-node TCP_STREAM_MULTI | 22723 | Mbit/s |
+| perf | F01 | host-to-host other-node TCP_STREAM | 23531 | Mbit/s |
+| perf | F01 | host-to-host other-node TCP_STREAM_MULTI | 23537 | Mbit/s |
 | conformance | X01 | tests_in_suite | 77 |  |
 | conformance | X02 | run_duration | 769 | s |
 | conformance | X02 | results | passed=1894 failed=6 flaky=24 skipped=40 |  |
-| disruption | D01 | agent_restart_ready_hc-worker-0 | 14.34 | s |
-| disruption | D01 | traffic_from_hc-worker-1_while_the_agent_on_hc-worker-0_restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |  |
-| disruption | D01 | traffic_from_hc-worker-0_while_the_agent_on_hc-worker-0_restarts | samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434} |  |
-| disruption | D01 | agent_restart_ready_hc-worker-1 | 14.30 | s |
-| disruption | D01 | traffic_from_hc-worker-1_while_the_agent_on_hc-worker-1_restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |  |
-| disruption | D01 | traffic_from_hc-worker-0_while_the_agent_on_hc-worker-1_restarts | samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434} |  |
-| disruption | D02 | Service_reaches_all_6_backends_after_the_operator_restart | backends=6/6 requests=300 errors=0 max_dev=14% [web-bd57b6477-4k2xz:45 web-bd57b6477-89xs4:46 web-bd57b6477-d88hh:49 web-bd57b6477-rsqng:56 web-bd57b6477-v7zpj:57 web-bd57b6477-zkf8l:47] |  |
-| disruption | D03 | drain_seconds | 160.39 | s |
-| disruption | D03 | traffic_while_hc-worker-0_drains | samples=1155 ok=1155 failed=0 failure_window=0s codes={'200': 1155} |  |
-| disruption | D04 | reboot_to_ready | 197.36 | s |
+| disruption (with reboot, 2026-12-26) | D01 | agent_restart_ready_hc-worker-0 | 14.34 | s |
+| disruption (with reboot, 2026-12-26) | D01 | traffic_from_hc-worker-1_while_the_agent_on_hc-worker-0_restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |  |
+| disruption (with reboot, 2026-12-26) | D01 | traffic_from_hc-worker-0_while_the_agent_on_hc-worker-0_restarts | samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434} |  |
+| disruption (with reboot, 2026-12-26) | D01 | agent_restart_ready_hc-worker-1 | 14.30 | s |
+| disruption (with reboot, 2026-12-26) | D01 | traffic_from_hc-worker-1_while_the_agent_on_hc-worker-1_restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |  |
+| disruption (with reboot, 2026-12-26) | D01 | traffic_from_hc-worker-0_while_the_agent_on_hc-worker-1_restarts | samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434} |  |
+| disruption (with reboot, 2026-12-26) | D02 | Service_reaches_all_6_backends_after_the_operator_restart | backends=6/6 requests=300 errors=0 max_dev=14% [web-bd57b6477-4k2xz:45 web-bd57b6477-89xs4:46 web-bd57b6477-d88hh:49 web-bd57b6477-rsqng:56 web-bd57b6477-v7zpj:57 web-bd57b6477-zkf8l:47] |  |
+| disruption (with reboot, 2026-12-26) | D03 | drain_seconds | 160.39 | s |
+| disruption (with reboot, 2026-12-26) | D03 | traffic_while_hc-worker-0_drains | samples=1155 ok=1155 failed=0 failure_window=0s codes={'200': 1155} |  |
+| disruption (with reboot, 2026-12-26) | D04 | reboot_to_ready | 197.36 | s |
+| disruption (no reboot, 2026-12-27) | D01 | agent_restart_ready_hc-worker-0 | 13.11 | s |
+| disruption (no reboot, 2026-12-27) | D01 | traffic_from_hc-worker-0_while_the_agent_on_hc-worker-0_restarts | samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434} |  |
+| disruption (no reboot, 2026-12-27) | D01 | traffic_from_hc-worker-1_while_the_agent_on_hc-worker-0_restarts | samples=430 ok=430 failed=0 failure_window=0s codes={'200': 430} |  |
+| disruption (no reboot, 2026-12-27) | D01 | agent_restart_ready_hc-worker-1 | 17.28 | s |
+| disruption (no reboot, 2026-12-27) | D01 | traffic_from_hc-worker-0_while_the_agent_on_hc-worker-1_restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |  |
+| disruption (no reboot, 2026-12-27) | D01 | traffic_from_hc-worker-1_while_the_agent_on_hc-worker-1_restarts | samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433} |  |
+| disruption (no reboot, 2026-12-27) | D02 | Service_reaches_all_6_backends_after_the_operator_restart | backends=6/6 requests=300 errors=0 max_dev=36% [web-bd57b6477-ccn54:39 web-bd57b6477-cnf5p:68 web-bd57b6477-h29nn:65 web-bd57b6477-ppvlc:53 web-bd57b6477-q67fh:32 web-bd57b6477-rxshg:43] |  |
+| disruption (no reboot, 2026-12-27) | D03 | drain_seconds | 162.49 | s |
+| disruption (no reboot, 2026-12-27) | D03 | traffic_while_hc-worker-0_drains | samples=1158 ok=1158 failed=0 failure_window=0s codes={'200': 1158} |  |
+| refill (219 test pods) | U02 | fill_seconds_hc-worker-0 | 101.72 | s |
+| refill (219 test pods) | U03 | drain_seconds_hc-worker-0 | 203.05 | s |
+| refill (219 test pods) | U04 | refill_seconds_hc-worker-0 | 209.17 | s |
+| refill (219 test pods) | U04 | refill_rate_hc-worker-0 | 1.0 | pods/s |
+| refill (219 test pods) | U04 | scheduled_to_network_ready_s_hc-worker-0 | n=219 p50=123.00s p90=146.00s p99=201.00s max=205.00s mean=132.43s |  |
+| refill (219 test pods) | U04 | scheduled_to_container_start_s_hc-worker-0 | n=219 p50=126.00s p90=149.00s p99=201.00s max=205.00s mean=134.23s |  |
+| refill (219 test pods) | U06 | traffic_between_the_other_nodes_while_hc-worker-0_drains_and_refills | samples=2598 ok=2598 failed=0 failure_window=0s codes={'200': 2598} |  |
+| refill (101 test pods) | U02 | fill_seconds_hc-worker-0 | 19.13 | s |
+| refill (101 test pods) | U03 | drain_seconds_hc-worker-0 | 174.65 | s |
+| refill (101 test pods) | U04 | refill_seconds_hc-worker-0 | 16.24 | s |
+| refill (101 test pods) | U04 | refill_rate_hc-worker-0 | 6.2 | pods/s |
+| refill (101 test pods) | U04 | scheduled_to_network_ready_s_hc-worker-0 | n=101 p50=8.00s p90=13.00s p99=15.00s max=15.00s mean=7.37s |  |
+| refill (101 test pods) | U04 | scheduled_to_container_start_s_hc-worker-0 | n=101 p50=8.00s p90=14.00s p99=15.00s max=15.00s mean=7.61s |  |
+| refill (101 test pods) | U06 | traffic_between_the_other_nodes_while_hc-worker-0_drains_and_refills | samples=999 ok=999 failed=0 failure_window=0s codes={'200': 999} |  |

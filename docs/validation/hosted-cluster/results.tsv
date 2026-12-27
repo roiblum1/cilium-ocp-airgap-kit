@@ -48,15 +48,6 @@ health	H07	PASS	multus DaemonSet ready
 health	H07	PASS	all clusteroperators healthy	
 health	H09	INFO	external tests excluded	set CT_EXTERNAL_TARGET (+ CT_EXTERNAL_IP/OTHER_IP/CIDR) to an internal target to include them
 health	H09	PASS	cilium connectivity test	✅ [cilium-test-1] All 63 tests (474 actions) successful, 75 tests skipped, 9 scenarios skipped. 
-monitoring	M01	PASS	agent metrics	prometheus-serve-addr=:9962
-monitoring	M01	PASS	operator metrics	:9963
-monitoring	M01	PASS	hubble metrics	dns:labelsContext=source_namespace,destination_namespace drop:labelsContext=source_namespace,destination_namespace tcp:labelsContext=source_namespace,destination_namespace flow:labelsContext=source_namespace,destination_namespace port-distribution:labelsContext=source_namespace,destination_namespace icmp:labelsContext=source_namespace,destination_namespace httpV2:exemplars=true;labelsContext=source_ip,source_namespace,source_workload,destination_ip,destination_namespace,destination_workload,traffic_direction
-monitoring	M02	PASS	agent :9962 on hc-worker-0	1897 samples
-monitoring	M02	PASS	operator :9963	278 samples
-monitoring	M02	PASS	hubble :9965 on hc-worker-0	466 samples
-monitoring	M02	PASS	envoy :9964 on hc-worker-0	3232 samples
-monitoring	M03	PASS	Services with endpoints: cilium-agent cilium-operator hubble-metrics cilium-envoy	
-monitoring	M04	FAIL	ServiceMonitors present	missing: cilium-agent cilium-operator cilium-envoy hubble  — run monitoring/install.sh scrape (human approval)
 churn	C00	INFO	scale	20 pods/node x 2 nodes = 40 pods per burst
 churn	C90	INFO	agent metrics (before, hc-worker-0)	api_limiter_wait_duration_seconds api_call=endpoint-create value=max 60.000000;api_limiter_wait_duration_seconds api_call=endpoint-create value=mean 0.000043;endpoint_regeneration_time_stats_seconds scope=total status=success 3.356ms / 320.9ms / 944.4ms;
 churn	C01	PASS	burst create: 40 pods Ready	4.17s
@@ -98,6 +89,14 @@ services	V06	PASS	cluster DNS (UDP via the DNS ClusterIP)
 services	V07	PASS	zero failed requests while backends scale	samples=191 ok=191 failed=0 failure_window=0s codes={'200': 191}
 services	V08	PASS	100 services created and the last one reachable	110.82s
 services	V08	PASS	services programmed in the BPF LB map (hc-worker-0)	100 ClusterIP frontends
+conntrack	T00	PASS	test pods Ready	50 pods on 2 nodes
+conntrack	T01	PASS	every pod holds 20 established TCP connections	pods=50 connections=1000 (same node 500, other node 500), after 8.19s
+conntrack	T02	PASS	Cilium tracks every connection on the client's and the server's node	connections=1000 in the client's node table=1000 in the server's node table=1000
+conntrack	T05	INFO	TCP conntrack table on hc-worker-0	8204 entries, room for 1181032
+conntrack	T05	INFO	TCP conntrack table on hc-worker-1	196403 entries, room for 1181036
+conntrack	T03	PASS	no connection broke in 120s and data still flows	still open=1000/1000
+conntrack	T04	PASS	connections survive a Cilium agent restart	hc-worker-0: still open=1000/1000
+conntrack	T04	PASS	still in the conntrack tables after the agent restart	connections=1000 in the client's node table=1000 in the server's node table=1000
 netpol	N01	PASS	baseline allowed->server	allowed -> http://server.cil-e2e-np-server.svc:8080/: yes
 netpol	N01	PASS	baseline denied->server	denied -> http://server.cil-e2e-np-server.svc:8080/: yes
 netpol	N01	PASS	baseline outsider->server	outsider -> http://server.cil-e2e-np-server.svc:8080/: yes
@@ -123,10 +122,31 @@ netpol	N09	PASS	toFQDNs: registry.lab.example:5000 allowed
 netpol	N09	PASS	toFQDNs: in-cluster server not in policy -> blocked	allowed -> http://server.cil-e2e-np-server.svc:8080/: no(000)
 ocp-routes	R00	INFO	router access	ROUTER_IP <worker-0-ip>
 ocp-routes	R01	PASS	http://web-cil-e2e-routes.apps.hc.cluster.example answers	
-ocp-routes	R02	PASS	https://secure-cil-e2e-routes.apps.hc.cluster.example (edge) answers	after 4.00s
-ocp-routes	R03	PASS	route roundrobin over 3 backends	backends=3/3 requests=90 errors=0 max_dev=3% [web-bd57b6477-6z587:30 web-bd57b6477-v7h5j:29 web-bd57b6477-w7tcp:31]
+ocp-routes	R02	PASS	https://secure-cil-e2e-routes.apps.hc.cluster.example (edge) answers	after 1.85s
+ocp-routes	R03	PASS	route roundrobin over 3 backends	backends=3/3 requests=90 errors=0 max_dev=0% [web-bd57b6477-fbqg5:30 web-bd57b6477-gccf5:30 web-bd57b6477-zd4qw:30]
+ocp-routes	R06	PASS	edge with Redirect: http goes to https	302
+ocp-routes	R06	PASS	edge with Allow: http and https both answer	
+ocp-routes	R06	PASS	edge with None: https answers, http does not	http 503
+ocp-routes	R07	PASS	edge with its own certificate: the router serves that certificate	200 web-bd57b6477-zd4qw
+ocp-routes	R08	PASS	passthrough: the client gets the pod's own certificate	200 tls-b46d75c7c-fndvx
+ocp-routes	R09	PASS	re-encrypt: answers over TLS on both sides	after 1.41s
+ocp-routes	R09	PASS	re-encrypt: a pod certificate the route doesn't trust is refused	503
+ocp-routes	R10	PASS	path routing: / and /alt reach different Services	
+ocp-routes	R11	PASS	weighted split 80/20	web=80 alt=20 of 100
+ocp-routes	R12	PASS	sticky sessions	with the cookie 1 pod, without it 3 pods
+ocp-routes	R13	PASS	IP allow-list: a client that is not on the list is refused	connection closed
+ocp-routes	R14	INFO	client address the pod sees	RequestHeader=X-Forwarded-For:<lab-ip> (the TCP connection itself comes from the router)
 ocp-routes	R04	WARN	router reaches pods with the OpenShift allow-from-ingress policy	23/30 — expected with Cilium: the router uses hostNetwork, so Cilium sees identity host/remote-node, not namespace openshift-ingress; use the CiliumNetworkPolicy from R05
 ocp-routes	R05	PASS	router reaches pods with fromEntities [host, remote-node]	30/30
+capture	K01	PASS	oc debug node/hc-worker-0 has tcpdump	tcpdump version 4.99.0
+capture	K01	PASS	oc debug node/hc-worker-1 has tcpdump	tcpdump version 4.99.0
+capture	K01	INFO	tcpdump on the node itself, after chroot /host	no: run it in the debug pod, without chroot
+capture	K02	PASS	pod to pod across nodes, on the client's node (hc-worker-0)	10 connections, both directions; seen on: cilium_vxlan lxcd32c96e15818 
+capture	K02	PASS	pod to pod across nodes, on the server's node (hc-worker-1)	10 connections, both directions; seen on: cilium_vxlan lxc1146d2efb347 
+capture	K03	PASS	pod to pod on one node (hc-worker-0)	20 connections, both directions; seen on: lxc04b117a80fdc lxcd32c96e15818 
+capture	K04	PASS	pod packets inside the VXLAN tunnel (UDP 8472)	60 packets from the client to the server; tunnel packets per interface: eno12399np0: 100 
+capture	K05	INFO	what a request to a Service looks like in a capture	only the pod IP: Cilium replaces the ClusterIP before the packet is sent, so filter on the pod's IP
+capture	K06	PASS	capture saved as a pcap file on the bastion	artifacts/capture.pcap: 200 packets, 200 between the two pods, 25724 bytes. Command: oc debug node/hc-worker-0 --no-stdin -q -- sh -c 'timeout 30 tcpdump -nn -U -w - -i any host 10.132.2.17 2>/dev/null' > capture.pcap
 lb-l2	L00	SKIP	L2 LoadBalancer	L2_POOL_START/L2_POOL_STOP not set
 lb-bgp	B00	SKIP	BGP LoadBalancer	BGP_NODES/BGP_PEERS/BGP_POOL_CIDR not set
 ingress-gateway	I00	INFO	Cilium Ingress address	<worker-0-ip>:32297 (NodePort (no LB IP: set L2_POOL_* so the ingress service gets one))
@@ -140,7 +160,20 @@ ingress-gateway	I04	PASS	Envoy balances /v1 over both v1 pods	backends=2/2 reque
 ingress-gateway	I05	PASS	default-deny blocks Envoy -> backend	http 000
 ingress-gateway	I05	PASS	fromEntities: [ingress] lets Envoy through again	
 ingress-gateway	G00	SKIP	Gateway API	no usable GatewayClass: 'cilium' is missing/not Accepted (Cilium 1.20 needs Gateway API >= v1.6.1 CRDs; OpenShift 4.22 ships v1.4.1 — see AGENTS.md). Set GATEWAY_CLASS to test another implementation
+monitoring	M01	PASS	agent metrics	prometheus-serve-addr=:9962
+monitoring	M01	PASS	operator metrics	:9963
+monitoring	M01	PASS	hubble metrics	dns:labelsContext=source_namespace,destination_namespace drop:labelsContext=source_namespace,destination_namespace tcp:labelsContext=source_namespace,destination_namespace flow:labelsContext=source_namespace,destination_namespace port-distribution:labelsContext=source_namespace,destination_namespace icmp:labelsContext=source_namespace,destination_namespace httpV2:exemplars=true;labelsContext=source_ip,source_namespace,source_workload,destination_ip,destination_namespace,destination_workload,traffic_direction
+monitoring	M02	PASS	agent :9962 on hc-worker-0	1897 samples
+monitoring	M02	PASS	operator :9963	278 samples
+monitoring	M02	PASS	hubble :9965 on hc-worker-0	466 samples
+monitoring	M02	PASS	envoy :9964 on hc-worker-0	3232 samples
+monitoring	M03	PASS	Services with endpoints: cilium-agent cilium-operator hubble-metrics cilium-envoy	
+monitoring	M04	FAIL	ServiceMonitors present	missing: cilium-agent cilium-operator cilium-envoy hubble  — run monitoring/install.sh scrape (human approval)
 perf	F01	PASS	cilium connectivity perf completed	results: artifacts/perf/
+perf	F02	PASS	pod to pod on the same node measured	one stream 11140 Mbit/s, several streams 43972 Mbit/s, 40225 requests/s on one connection (p99 32 us), 12087 new connections/s
+perf	F03	PASS	pod to pod across nodes measured	one stream 22700 Mbit/s, several streams 22723 Mbit/s, 19607 requests/s on one connection (p99 56 us), 5749 new connections/s
+perf	F04	INFO	what the pod network costs, same-node	pods reach 45% of the node's own single-stream bandwidth and 106% of its request rate
+perf	F04	INFO	what the pod network costs, other-node	pods reach 96% of the node's own single-stream bandwidth and 90% of its request rate
 conformance	X00	INFO	tests image	quay.io/openshift-release-dev/ocp-v5.0-art-dev@sha256:6697a14b97f700484e5c414905dbbcb1d74e931fd95b710d3ecd237ece94ef2f
 conformance	X00	INFO	disconnected inputs	networkType=Other, 3 IDMS/ICSP mirror rules, 2 extra CA certificates, test images from registry.lab.example:5000/cil-e2e/community-e2e-images
 conformance	X01	INFO	openshift-tests workaround	trusted the cluster's extra registry CA (SSL_CERT_DIR)
@@ -150,22 +183,61 @@ conformance	X01	PASS	openshift-tests lists the suite's tests	openshift/network/t
 conformance	X02	INFO	openshift-tests results	passed=1894 failed=6 flaky=24 skipped=40 in 12 min
 conformance	X02	FAIL	openshift-tests openshift/network/third-party completed without failures	rc=1 passed=1894 failed=6 flaky=24 skipped=40; first failures: [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability cleanup | [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability collection | [Monitor:apiserver-incluster-availability][Jira:"kube-apiserver"] monitor test apiserver-incluster-availability setup | [Monitor:legacy-test-framework-invariants-alerts][bz-apiserver-auth][invariant] alert/PodSecurityViolation should not be at or above info | [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] | [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy]
 conformance	X03	FAIL	no [sig-network] test failed	2 of 131 network tests failed: [sig-network] Netpol NetworkPolicy between server and client should deny ingress access to updated pod [Feature:NetworkPolicy] | [sig-network] Netpol NetworkPolicy between server and client should ensure an IP overlapping both IPBlock.CIDR and IPBlock.Except is allowed [Feature:NetworkPolicy]
-disruption	D00	PASS	test workload Ready	web x4 (PDB maxUnavailable 1), one client per node
-disruption	D01	PASS	agent on hc-worker-0 Ready again	14.31s
-disruption	D01	PASS	traffic from hc-worker-1 while the agent on hc-worker-0 restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}
-disruption	D01	PASS	traffic from hc-worker-0 while the agent on hc-worker-0 restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}
-disruption	D01	PASS	agent on hc-worker-1 Ready again	14.28s
-disruption	D01	PASS	traffic from hc-worker-1 while the agent on hc-worker-1 restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}
-disruption	D01	PASS	traffic from hc-worker-0 while the agent on hc-worker-1 restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}
-disruption	D02	PASS	operator Ready again	5.56s
-disruption	D02	PASS	Service reaches all 6 backends after the operator restart	backends=6/6 requests=300 errors=0 max_dev=14% [web-bd57b6477-4k2xz:45 web-bd57b6477-89xs4:46 web-bd57b6477-d88hh:49 web-bd57b6477-rsqng:56 web-bd57b6477-v7zpj:57 web-bd57b6477-zkf8l:47]
-disruption	D03	PASS	hc-worker-0 drained	160.36s
-disruption	D03	PASS	traffic while hc-worker-0 drains	samples=1155 ok=1155 failed=0 failure_window=0s codes={'200': 1155}
-disruption	D03	PASS	web pods moved off hc-worker-0 and Ready	4 pods
-disruption	D04	PASS	hc-worker-0 back Ready after reboot	197.34s
-disruption	D04	PASS	Cilium agent Ready on hc-worker-0	9.06s after the node
-disruption	D04	PASS	cilium-dbg status on hc-worker-0	OK
-disruption	D04	PASS	pod CIDR of hc-worker-0 unchanged	10.132.0.0/23
-disruption	D05	PASS	from hc-worker-0 to the ClusterIP	20/20
-disruption	D05	PASS	from another node to a new pod on hc-worker-0	20/20
-disruption	D06	SKIP	watch during an upgrade	DISRUPT_WATCH_MINUTES=0
+disruption (with reboot, 2026-12-26)	D00	PASS	test workload Ready	web x4 (PDB maxUnavailable 1), one client per node
+disruption (with reboot, 2026-12-26)	D01	PASS	agent on hc-worker-0 Ready again	14.31s
+disruption (with reboot, 2026-12-26)	D01	PASS	traffic from hc-worker-1 while the agent on hc-worker-0 restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}
+disruption (with reboot, 2026-12-26)	D01	PASS	traffic from hc-worker-0 while the agent on hc-worker-0 restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}
+disruption (with reboot, 2026-12-26)	D01	PASS	agent on hc-worker-1 Ready again	14.28s
+disruption (with reboot, 2026-12-26)	D01	PASS	traffic from hc-worker-1 while the agent on hc-worker-1 restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}
+disruption (with reboot, 2026-12-26)	D01	PASS	traffic from hc-worker-0 while the agent on hc-worker-1 restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}
+disruption (with reboot, 2026-12-26)	D02	PASS	operator Ready again	5.56s
+disruption (with reboot, 2026-12-26)	D02	PASS	Service reaches all 6 backends after the operator restart	backends=6/6 requests=300 errors=0 max_dev=14% [web-bd57b6477-4k2xz:45 web-bd57b6477-89xs4:46 web-bd57b6477-d88hh:49 web-bd57b6477-rsqng:56 web-bd57b6477-v7zpj:57 web-bd57b6477-zkf8l:47]
+disruption (with reboot, 2026-12-26)	D03	PASS	hc-worker-0 drained	160.36s
+disruption (with reboot, 2026-12-26)	D03	PASS	traffic while hc-worker-0 drains	samples=1155 ok=1155 failed=0 failure_window=0s codes={'200': 1155}
+disruption (with reboot, 2026-12-26)	D03	PASS	web pods moved off hc-worker-0 and Ready	4 pods
+disruption (with reboot, 2026-12-26)	D04	PASS	hc-worker-0 back Ready after reboot	197.34s
+disruption (with reboot, 2026-12-26)	D04	PASS	Cilium agent Ready on hc-worker-0	9.06s after the node
+disruption (with reboot, 2026-12-26)	D04	PASS	cilium-dbg status on hc-worker-0	OK
+disruption (with reboot, 2026-12-26)	D04	PASS	pod CIDR of hc-worker-0 unchanged	10.132.0.0/23
+disruption (with reboot, 2026-12-26)	D05	PASS	from hc-worker-0 to the ClusterIP	20/20
+disruption (with reboot, 2026-12-26)	D05	PASS	from another node to a new pod on hc-worker-0	20/20
+disruption (with reboot, 2026-12-26)	D06	SKIP	watch during an upgrade	DISRUPT_WATCH_MINUTES=0
+disruption (no reboot, 2026-12-27)	D00	PASS	test workload Ready	web x4 (PDB maxUnavailable 1), one client per node
+disruption (no reboot, 2026-12-27)	D01	PASS	agent on hc-worker-0 Ready again	13.08s
+disruption (no reboot, 2026-12-27)	D01	PASS	traffic from hc-worker-0 while the agent on hc-worker-0 restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}
+disruption (no reboot, 2026-12-27)	D01	PASS	traffic from hc-worker-1 while the agent on hc-worker-0 restarts	samples=430 ok=430 failed=0 failure_window=0s codes={'200': 430}
+disruption (no reboot, 2026-12-27)	D01	PASS	agent on hc-worker-1 Ready again	17.25s
+disruption (no reboot, 2026-12-27)	D01	PASS	traffic from hc-worker-0 while the agent on hc-worker-1 restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}
+disruption (no reboot, 2026-12-27)	D01	PASS	traffic from hc-worker-1 while the agent on hc-worker-1 restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}
+disruption (no reboot, 2026-12-27)	D02	PASS	operator Ready again	7.03s
+disruption (no reboot, 2026-12-27)	D02	PASS	Service reaches all 6 backends after the operator restart	backends=6/6 requests=300 errors=0 max_dev=36% [web-bd57b6477-ccn54:39 web-bd57b6477-cnf5p:68 web-bd57b6477-h29nn:65 web-bd57b6477-ppvlc:53 web-bd57b6477-q67fh:32 web-bd57b6477-rxshg:43]
+disruption (no reboot, 2026-12-27)	D03	PASS	hc-worker-0 drained	162.47s
+disruption (no reboot, 2026-12-27)	D03	PASS	traffic while hc-worker-0 drains	samples=1158 ok=1158 failed=0 failure_window=0s codes={'200': 1158}
+disruption (no reboot, 2026-12-27)	D03	PASS	web pods moved off hc-worker-0 and Ready	4 pods
+disruption (no reboot, 2026-12-27)	D04	SKIP	node reboot	DISRUPT_REBOOT=0
+disruption (no reboot, 2026-12-27)	D05	PASS	from hc-worker-0 to the ClusterIP	20/20
+disruption (no reboot, 2026-12-27)	D05	PASS	from another node to a new pod on hc-worker-0	20/20
+disruption (no reboot, 2026-12-27)	D06	SKIP	watch during an upgrade	DISRUPT_WATCH_MINUTES=0
+refill (219 test pods)	U01	WARN	hc-worker-0 can hold 500 pods	no: maxPods=250, pod IPs 20/510 used. Testing with 250 pods instead (219 test pods + 31 already there); see docs/test-coverage.md, '500 pods per node'
+refill (219 test pods)	U02	PASS	hc-worker-0 filled: 219 pods Ready	101.72s
+refill (219 test pods)	U03	PASS	hc-worker-0 drained: all 219 test pods left it	203.03s
+refill (219 test pods)	U03	FAIL	IPs of the drained pods released	hc-worker-0: IPv4: 209/510 allocated from 10.132.0.0/23,  after 90s
+refill (219 test pods)	U04	PASS	all 219 pods are back on hc-worker-0 and Ready after the uncordon	209.17s
+refill (219 test pods)	U05	PASS	every pod has its own IP and answers from another node	219/219
+refill (219 test pods)	U05	PASS	the network worked at the first try in every pod	219 pods
+refill (219 test pods)	U06	PASS	traffic between the other nodes while hc-worker-0 drains and refills	samples=2598 ok=2598 failed=0 failure_window=0s codes={'200': 2598}
+refill (219 test pods)	U07	FAIL	no Cilium container restarted	restarts went 10 -> 6
+refill (219 test pods)	U07	INFO	pod IPs in use when hc-worker-0 is full	IPv4: 326/510 allocated from 10.132.0.0/23
+refill (219 test pods)	U08	FAIL	IPs released after the test pods are gone	hc-worker-0: IPv4: 326/510 allocated from 10.132.0.0/23,  after 90s
+refill (101 test pods)	U01	PASS	hc-worker-0 can hold 130 pods	maxPods=250, pod IPs=510: 101 test pods + 29 already there
+refill (101 test pods)	U02	PASS	hc-worker-0 filled: 101 pods Ready	19.13s
+refill (101 test pods)	U03	PASS	hc-worker-0 drained: all 101 test pods left it	174.63s
+refill (101 test pods)	U03	PASS	IPs of the drained pods released	hc-worker-0, 5.46s
+refill (101 test pods)	U04	PASS	all 101 pods are back on hc-worker-0 and Ready after the uncordon	16.24s
+refill (101 test pods)	U05	PASS	every pod has its own IP and answers from another node	101/101
+refill (101 test pods)	U05	PASS	the network worked at the first try in every pod	101 pods
+refill (101 test pods)	U06	PASS	traffic between the other nodes while hc-worker-0 drains and refills	samples=999 ok=999 failed=0 failure_window=0s codes={'200': 999}
+refill (101 test pods)	U07	PASS	no Cilium container restarted	
+refill (101 test pods)	U07	INFO	pod IPs in use when hc-worker-0 is full	IPv4: 119/510 allocated from 10.132.0.0/23
+refill (101 test pods)	U08	PASS	IPs released after the test pods are gone	hc-worker-0, 5.66s
+refill (101 test pods)	U07	PASS	Multus did not restart	

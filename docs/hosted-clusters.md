@@ -246,7 +246,7 @@ curl -k https://console-openshift-console.apps.<hc-name>.<base-domain>/ -o /dev/
   - A hosted cluster usually has no StorageClass, so the PVC-backed StatefulSet test (`S07`) SKIPs unless you set `STS_STORAGE_CLASS`.
   - `conformance`: there is no CVO in the guest, so the suite asks the registry for the release's `tests` image (`oc adm release info`). If the bastion can't, set `CONFORMANCE_IMAGE`. OpenShift's `apiserver-incluster-availability` monitor fails on hosted clusters (it wants a management-cluster kubeconfig), so `X02` FAILs for that alone; `X03` is the network verdict.
   - `disruption` drains and (with `DISRUPT_REBOOT=1`) reboots a worker like on any cluster; the NodePool doesn't interfere with a manual cordon.
-  - Results from a hosted cluster: `docs/validation/`.
+  - Results from a hosted cluster: [`validation/hosted-cluster/`](validation/hosted-cluster/README.md).
 - On the validated cluster, the manual checks passed:
   - pod-to-pod in both directions across nodes;
   - ClusterIP via cluster DNS, balanced to both backends;

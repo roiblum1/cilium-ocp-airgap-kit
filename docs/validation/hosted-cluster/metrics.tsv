@@ -1,0 +1,99 @@
+suite	id	metric	value	unit
+churn	C01	burst_create_wall	4.17	s
+churn	C01	burst_create_rate	9.6	pods/s
+churn	C01	create_to_scheduled_s	n=40 p50=0.00s p90=0.00s p99=0.00s max=0.00s mean=0.00s	
+churn	C01	scheduled_to_network_ready_s	n=40 p50=2.00s p90=2.00s p99=2.00s max=2.00s mean=1.70s	
+churn	C01	scheduled_to_container_start_s	n=40 p50=2.00s p90=2.00s p99=2.00s max=2.00s mean=1.88s	
+churn	C01	create_to_ready_s	n=40 p50=2.00s p90=2.00s p99=2.00s max=2.00s mean=1.88s	
+churn	C03	burst_delete_wall	4.81	s
+churn	C04	soak_up	n=3 p50=6.60 p90=6.62 p99=6.63 max=6.63 mean=5.92	s
+churn	C04	soak_down	n=3 p50=4.51 p90=4.53 p99=4.53 max=4.53 mean=4.40	s
+churn	C05	job_wall	14.13	s
+churn	C05	create_to_scheduled_s	n=60 p50=0.00s p90=0.00s p99=0.00s max=0.00s mean=0.00s	
+churn	C05	scheduled_to_network_ready_s	n=0	
+churn	C05	scheduled_to_container_start_s	n=60 p50=2.00s p90=2.00s p99=2.00s max=2.00s mean=1.57s	
+churn	C05	create_to_ready_s	n=0	
+churn	C06	zero_failed_requests_during_rollout	samples=192 ok=192 failed=0 failure_window=0s codes={'200': 192}	
+statefulset	S01	sts_create_wall	6.20	s
+statefulset	S01	create_to_scheduled_s	n=5 p50=0.00s p90=0.00s p99=0.00s max=0.00s mean=0.00s	
+statefulset	S01	scheduled_to_network_ready_s	n=5 p50=0.00s p90=0.00s p99=0.00s max=0.00s mean=0.00s	
+statefulset	S01	scheduled_to_container_start_s	n=5 p50=0.00s p90=0.00s p99=0.00s max=0.00s mean=0.00s	
+statefulset	S01	create_to_ready_s	n=5 p50=1.00s p90=1.00s p99=1.00s max=1.00s mean=1.00s	
+statefulset	S04	pod_replace_ready	9.65	s
+statefulset	S04	pod_replace_reachable_by_name	12.48	s
+statefulset	S05	ClusterIP_balances_only_over_the_2_remaining_pods	backends=2/2 requests=60 errors=0 max_dev=10% [web-0:27 web-1:33]	
+statefulset	S05	ClusterIP_balances_over_all_5_pods_again	backends=5/5 requests=300 errors=0 max_dev=18% [web-0:60 web-1:49 web-2:67 web-3:62 web-4:62]	
+statefulset	S06	zero_failed_requests_during_StatefulSet_rolling_update	samples=193 ok=193 failed=0 failure_window=0s codes={'200': 193}	
+services	V01	ClusterIP_balances_from_hc-worker-1	backends=3/3 requests=300 errors=0 max_dev=14% [be-685d6768f7-b5hbv:86 be-685d6768f7-wdmfp:110 be-685d6768f7-xhzcz:104]	
+services	V01	ClusterIP_balances_from_hc-worker-0	backends=3/3 requests=300 errors=0 max_dev=10% [be-685d6768f7-b5hbv:90 be-685d6768f7-wdmfp:106 be-685d6768f7-xhzcz:104]	
+services	V01	ClusterIP_balances_(all_clients)	backends=3/3 requests=600 errors=0 max_dev=12% [be-685d6768f7-b5hbv:176 be-685d6768f7-wdmfp:216 be-685d6768f7-xhzcz:208]	
+services	V05	ClusterIP_from_a_hostNetwork_pod	backends=3/3 requests=60 errors=0 max_dev=40% [be-685d6768f7-b5hbv:15 be-685d6768f7-wdmfp:17 be-685d6768f7-xhzcz:28]	
+services	V07	zero_failed_requests_while_backends_scale	samples=191 ok=191 failed=0 failure_window=0s codes={'200': 191}	
+services	V08	svc_create_to_last_reachable	110.80	s
+services	V08	svc_delete	60.05	s
+conntrack	T05	ct_tcp_entries_hc-worker-0	8204	of 1181032
+conntrack	T05	ct_tcp_entries_hc-worker-1	196403	of 1181036
+netpol	N02	policy_deny_propagation	4.52	s
+netpol	N03	policy_allow_propagation	3.89	s
+ocp-routes	R03	route_roundrobin_over_3_backends	backends=3/3 requests=90 errors=0 max_dev=0% [web-bd57b6477-fbqg5:30 web-bd57b6477-gccf5:30 web-bd57b6477-zd4qw:30]	
+ingress-gateway	I04	Envoy_balances_/v1_over_both_v1_pods	backends=2/2 requests=60 errors=0 max_dev=10% [v1-6dd77548b5-65kbx:27 v1-6dd77548b5-ggdsb:33]	
+perf	F01	pod-to-pod same-node TCP_CRR	12087	op/s
+perf	F01	pod-to-pod same-node TCP_CRR p99	134	us
+perf	F01	pod-to-pod same-node TCP_RR	40225	op/s
+perf	F01	pod-to-pod same-node TCP_RR p99	32	us
+perf	F01	host-to-host same-node TCP_CRR	13414	op/s
+perf	F01	host-to-host same-node TCP_CRR p99	103	us
+perf	F01	host-to-host same-node TCP_RR	37803	op/s
+perf	F01	host-to-host same-node TCP_RR p99	32	us
+perf	F01	pod-to-pod other-node TCP_CRR	5749	op/s
+perf	F01	pod-to-pod other-node TCP_CRR p99	270	us
+perf	F01	pod-to-pod other-node TCP_RR	19607	op/s
+perf	F01	pod-to-pod other-node TCP_RR p99	56	us
+perf	F01	host-to-host other-node TCP_CRR	6927	op/s
+perf	F01	host-to-host other-node TCP_CRR p99	242	us
+perf	F01	host-to-host other-node TCP_RR	21805	op/s
+perf	F01	host-to-host other-node TCP_RR p99	53	us
+perf	F01	pod-to-pod same-node TCP_STREAM	11140	Mbit/s
+perf	F01	pod-to-pod same-node TCP_STREAM_MULTI	43972	Mbit/s
+perf	F01	host-to-host same-node TCP_STREAM	24748	Mbit/s
+perf	F01	host-to-host same-node TCP_STREAM_MULTI	100730	Mbit/s
+perf	F01	pod-to-pod other-node TCP_STREAM	22700	Mbit/s
+perf	F01	pod-to-pod other-node TCP_STREAM_MULTI	22723	Mbit/s
+perf	F01	host-to-host other-node TCP_STREAM	23531	Mbit/s
+perf	F01	host-to-host other-node TCP_STREAM_MULTI	23537	Mbit/s
+conformance	X01	tests_in_suite	77	
+conformance	X02	run_duration	769	s
+conformance	X02	results	passed=1894 failed=6 flaky=24 skipped=40	
+disruption (with reboot, 2026-12-26)	D01	agent_restart_ready_hc-worker-0	14.34	s
+disruption (with reboot, 2026-12-26)	D01	traffic_from_hc-worker-1_while_the_agent_on_hc-worker-0_restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}	
+disruption (with reboot, 2026-12-26)	D01	traffic_from_hc-worker-0_while_the_agent_on_hc-worker-0_restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}	
+disruption (with reboot, 2026-12-26)	D01	agent_restart_ready_hc-worker-1	14.30	s
+disruption (with reboot, 2026-12-26)	D01	traffic_from_hc-worker-1_while_the_agent_on_hc-worker-1_restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}	
+disruption (with reboot, 2026-12-26)	D01	traffic_from_hc-worker-0_while_the_agent_on_hc-worker-1_restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}	
+disruption (with reboot, 2026-12-26)	D02	Service_reaches_all_6_backends_after_the_operator_restart	backends=6/6 requests=300 errors=0 max_dev=14% [web-bd57b6477-4k2xz:45 web-bd57b6477-89xs4:46 web-bd57b6477-d88hh:49 web-bd57b6477-rsqng:56 web-bd57b6477-v7zpj:57 web-bd57b6477-zkf8l:47]	
+disruption (with reboot, 2026-12-26)	D03	drain_seconds	160.39	s
+disruption (with reboot, 2026-12-26)	D03	traffic_while_hc-worker-0_drains	samples=1155 ok=1155 failed=0 failure_window=0s codes={'200': 1155}	
+disruption (with reboot, 2026-12-26)	D04	reboot_to_ready	197.36	s
+disruption (no reboot, 2026-12-27)	D01	agent_restart_ready_hc-worker-0	13.11	s
+disruption (no reboot, 2026-12-27)	D01	traffic_from_hc-worker-0_while_the_agent_on_hc-worker-0_restarts	samples=434 ok=434 failed=0 failure_window=0s codes={'200': 434}	
+disruption (no reboot, 2026-12-27)	D01	traffic_from_hc-worker-1_while_the_agent_on_hc-worker-0_restarts	samples=430 ok=430 failed=0 failure_window=0s codes={'200': 430}	
+disruption (no reboot, 2026-12-27)	D01	agent_restart_ready_hc-worker-1	17.28	s
+disruption (no reboot, 2026-12-27)	D01	traffic_from_hc-worker-0_while_the_agent_on_hc-worker-1_restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}	
+disruption (no reboot, 2026-12-27)	D01	traffic_from_hc-worker-1_while_the_agent_on_hc-worker-1_restarts	samples=433 ok=433 failed=0 failure_window=0s codes={'200': 433}	
+disruption (no reboot, 2026-12-27)	D02	Service_reaches_all_6_backends_after_the_operator_restart	backends=6/6 requests=300 errors=0 max_dev=36% [web-bd57b6477-ccn54:39 web-bd57b6477-cnf5p:68 web-bd57b6477-h29nn:65 web-bd57b6477-ppvlc:53 web-bd57b6477-q67fh:32 web-bd57b6477-rxshg:43]	
+disruption (no reboot, 2026-12-27)	D03	drain_seconds	162.49	s
+disruption (no reboot, 2026-12-27)	D03	traffic_while_hc-worker-0_drains	samples=1158 ok=1158 failed=0 failure_window=0s codes={'200': 1158}	
+refill (219 test pods)	U02	fill_seconds_hc-worker-0	101.72	s
+refill (219 test pods)	U03	drain_seconds_hc-worker-0	203.05	s
+refill (219 test pods)	U04	refill_seconds_hc-worker-0	209.17	s
+refill (219 test pods)	U04	refill_rate_hc-worker-0	1.0	pods/s
+refill (219 test pods)	U04	scheduled_to_network_ready_s_hc-worker-0	n=219 p50=123.00s p90=146.00s p99=201.00s max=205.00s mean=132.43s	
+refill (219 test pods)	U04	scheduled_to_container_start_s_hc-worker-0	n=219 p50=126.00s p90=149.00s p99=201.00s max=205.00s mean=134.23s	
+refill (219 test pods)	U06	traffic_between_the_other_nodes_while_hc-worker-0_drains_and_refills	samples=2598 ok=2598 failed=0 failure_window=0s codes={'200': 2598}	
+refill (101 test pods)	U02	fill_seconds_hc-worker-0	19.13	s
+refill (101 test pods)	U03	drain_seconds_hc-worker-0	174.65	s
+refill (101 test pods)	U04	refill_seconds_hc-worker-0	16.24	s
+refill (101 test pods)	U04	refill_rate_hc-worker-0	6.2	pods/s
+refill (101 test pods)	U04	scheduled_to_network_ready_s_hc-worker-0	n=101 p50=8.00s p90=13.00s p99=15.00s max=15.00s mean=7.37s	
+refill (101 test pods)	U04	scheduled_to_container_start_s_hc-worker-0	n=101 p50=8.00s p90=14.00s p99=15.00s max=15.00s mean=7.61s	
+refill (101 test pods)	U06	traffic_between_the_other_nodes_while_hc-worker-0_drains_and_refills	samples=999 ok=999 failed=0 failure_window=0s codes={'200': 999}	

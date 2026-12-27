@@ -46,7 +46,7 @@ Both share the E2E suite (`e2e/`, preflight `P10` tells them apart), the monitor
 └── docs/
     ├── e2e-explained.md               the E2E tests in plain language: what we check, how and why (start here)
     ├── test-coverage.md               what is tested, pass criteria, where validated, known gaps
-    ├── validation/                    results of runs on real clusters (OpenShift 5.0.6 + Cilium 1.20.6, standalone and hosted, 2026-12-26)
+    ├── validation/                    results on real clusters (OpenShift 5.0.6 + Cilium 1.20.6): upi/ and hosted-cluster/
     ├── e2e-checks.md                  every check ID (generated)
     ├── aci-bgp-and-l2.md              Cisco ACI config for BGP from bare metal and for L2-announced VIPs
     ├── hosted-clusters.md             Cilium in a hosted cluster (MCE / HyperShift, Agent platform, disconnected)
@@ -103,7 +103,7 @@ A hosted cluster has no install-config and no day-0 manifests. Create the Hosted
 ## Phase 4: verify end to end
 **New to these tests? Read [`docs/e2e-explained.md`](docs/e2e-explained.md) first:** what each suite checks, how, and why it matters.
 
-`AGENTS.md` is the runbook, written so an agent on the disconnected bastion can follow it step by step. Coverage: `docs/test-coverage.md`. Results from a real OpenShift + Cilium cluster: `docs/validation/`.
+`AGENTS.md` is the runbook, written so an agent on the disconnected bastion can follow it step by step. Coverage: `docs/test-coverage.md`. Results from real OpenShift + Cilium clusters: [UPI](docs/validation/upi/README.md) and [hosted cluster](docs/validation/hosted-cluster/README.md).
 ```bash
 cp e2e/config.env.example e2e/config.env      # fill in REGISTRY, L2 pool, BGP peers (ASK the owners)
 export RUN_ID=$(date +%Y%m%d)-e2e

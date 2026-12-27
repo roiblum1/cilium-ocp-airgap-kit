@@ -1,4 +1,4 @@
-# Cilium E2E report: OpenShift 5.0.6 + Cilium 1.20.6, 2026-12-26
+# Cilium E2E report: UPI cluster, OpenShift 5.0.6 + Cilium 1.20.6, 2026-12-26 and 2026-12-27
 
 | Cluster | |
 |---|---|
@@ -14,14 +14,14 @@
 | CFG_enable_bgp_control_plane | true |
 | CFG_enable_ingress_controller | true |
 
-**113 PASS · 2 FAIL · 1 WARN · 4 SKIP · 19 INFO**
+**138 PASS · 2 FAIL · 1 WARN · 5 SKIP · 26 INFO**
 
 ## Failures and warnings
 
 | Suite | ID | Status | Check | Detail |
 |---|---|---|---|---|
 | health | H09 | FAIL | cilium connectivity test | rc=1 ❌ 1/63 tests failed (2/473 actions), 75 tests skipped, 9 scenarios skipped: [cilium-test-1] 1 tests failed  — see artifacts/connectivity-test.log; failing tests:   ❌ Non-zero (3) restart count of ocp/cilium/hubble-relay-67fd86d474-chxhd (hubble-relay) must be investigated ❌ 1/63 tests failed (2/473 actions), 75 tests skipped, 9 scenarios skipped:  |
-| ocp-routes | R04 | WARN | router reaches pods with the OpenShift allow-from-ingress policy | 23/30 — expected with Cilium: the router uses hostNetwork, so Cilium sees identity host/remote-node, not namespace openshift-ingress; use the CiliumNetworkPolicy from R05 |
+| ocp-routes | R04 | WARN | router reaches pods with the OpenShift allow-from-ingress policy | 28/30 — expected with Cilium: the router uses hostNetwork, so Cilium sees identity host/remote-node, not namespace openshift-ingress; use the CiliumNetworkPolicy from R05 |
 | monitoring | M04 | FAIL | ServiceMonitors present | missing: cilium-agent cilium-operator cilium-envoy hubble  — run monitoring/install.sh scrape (human approval) |
 
 ## All checks
@@ -90,21 +90,21 @@
 | ID | Status | Check | Detail |
 |---|---|---|---|
 | C00 | INFO | scale | 20 pods/node x 2 nodes = 40 pods per burst |
-| C90 | INFO | agent metrics (before, master-0.cluster.example) | api_limiter_wait_duration_seconds api_call=endpoint-create value=max 60.000000;api_limiter_wait_duration_seconds api_call=endpoint-create value=mean 0.000052;endpoint_regeneration_time_stats_seconds scope=total status=success 6.248ms / 58.34ms / 401.1ms; |
-| C01 | PASS | burst create: 40 pods Ready | 4.68s |
+| C90 | INFO | agent metrics (before, master-0.cluster.example) | api_limiter_wait_duration_seconds api_call=endpoint-create value=max 60.000000;api_limiter_wait_duration_seconds api_call=endpoint-create value=mean 0.137608;endpoint_regeneration_time_stats_seconds scope=total status=success 8.855ms / 82.42ms / 530.2ms; |
+| C01 | PASS | burst create: 40 pods Ready | 12.56s |
 | C02 | PASS | every burst pod has a unique IP | 40 |
 | C02 | PASS | one CiliumEndpoint per pod | 40 |
-| C03 | PASS | burst delete: all pods gone | 4.56s |
-| C03 | PASS | endpoints and IPs released after burst delete | released in 7.18s |
-| C04 | PASS | soak cycles completed | up(s)=6.05 4.07 4.92 down(s)=6.74 6.04 6.77 |
-| C04 | PASS | endpoints and IPs released after soak | released in 7.35s |
-| C04 | INFO | CiliumIdentities in cluster | 165 (unused ones are garbage-collected after ~15 min) |
+| C03 | PASS | burst delete: all pods gone | 8.07s |
+| C03 | PASS | endpoints and IPs released after burst delete | released in 29.74s |
+| C04 | PASS | soak cycles completed | up(s)=19.76 11.56 16.52 down(s)=8.19 9.42 13.96 |
+| C04 | PASS | endpoints and IPs released after soak | released in 20.32s |
+| C04 | INFO | CiliumIdentities in cluster | 217 (unused ones are garbage-collected after ~15 min) |
 | C05 | PASS | network works at container start | 60/60 pods reached the ClusterIP on first try |
 | C06 | PASS | rollout finished |  |
-| C06 | PASS | zero failed requests during rollout | samples=189 ok=189 failed=0 failure_window=0s codes={'200': 189} |
+| C06 | PASS | zero failed requests during rollout | samples=187 ok=187 failed=0 failure_window=0s codes={'200': 187} |
 | C07 | SKIP | density test | DENSITY_PODS_PER_NODE=0 |
-| C90 | INFO | agent metrics (after, master-0.cluster.example) | api_limiter_wait_duration_seconds api_call=endpoint-create value=max 60.000000;api_limiter_wait_duration_seconds api_call=endpoint-create value=mean 0.000046;endpoint_regeneration_time_stats_seconds scope=total status=success 6.294ms / 60.88ms / 560.6ms; |
-| C08 | PASS | no Cilium pod restarts during churn | total=11 |
+| C90 | INFO | agent metrics (after, master-0.cluster.example) | api_limiter_wait_duration_seconds api_call=endpoint-create value=max 60.000000;api_limiter_wait_duration_seconds api_call=endpoint-create value=mean 2.706393;endpoint_regeneration_time_stats_seconds scope=total status=success 8.86ms / 82.51ms / 545.4ms; |
+| C08 | PASS | no Cilium pod restarts during churn | total=20 |
 | C09 | PASS | no level=error lines in agent logs during churn |  |
 
 ### statefulset
@@ -141,6 +141,18 @@
 | V08 | PASS | 100 services created and the last one reachable | 89.96s |
 | V08 | PASS | services programmed in the BPF LB map (master-0.cluster.example) | 100 ClusterIP frontends |
 
+### conntrack
+
+| ID | Status | Check | Detail |
+|---|---|---|---|
+| T00 | PASS | test pods Ready | 50 pods on 2 nodes |
+| T01 | PASS | every pod holds 20 established TCP connections | pods=50 connections=1000 (same node 500, other node 500), after 7.53s |
+| T02 | PASS | Cilium tracks every connection on the client's and the server's node | connections=1000 in the client's node table=1000 in the server's node table=1000 |
+| T05 | INFO | TCP conntrack table on master-0.cluster.example | 83622 entries, room for 1180618 |
+| T05 | INFO | TCP conntrack table on worker-0.cluster.example | 23917 entries, room for 1181032 |
+| T03 | PASS | no connection broke in 120s and data still flows | still open=1000/1000 |
+| T04 | SKIP | connections survive a Cilium agent restart | ALLOW_DISRUPTIVE=0 |
+
 ### netpol
 
 | ID | Status | Check | Detail |
@@ -173,28 +185,54 @@
 
 | ID | Status | Check | Detail |
 |---|---|---|---|
-| R00 | INFO | router access | ROUTER_IP <master-0-ip> |
+| R00 | INFO | router access | ROUTER_IP <lab-ip> |
 | R01 | PASS | http://web-cil-e2e-routes.apps.cluster.example answers |  |
-| R02 | PASS | https://secure-cil-e2e-routes.apps.cluster.example (edge) answers | after 3.79s |
-| R03 | PASS | route roundrobin over 3 backends | backends=3/3 requests=90 errors=0 max_dev=0% [web-bd57b6477-6q469:30 web-bd57b6477-n8j6q:30 web-bd57b6477-pc79t:30] |
-| R04 | WARN | router reaches pods with the OpenShift allow-from-ingress policy | 23/30 — expected with Cilium: the router uses hostNetwork, so Cilium sees identity host/remote-node, not namespace openshift-ingress; use the CiliumNetworkPolicy from R05 |
+| R02 | PASS | https://secure-cil-e2e-routes.apps.cluster.example (edge) answers | after 1.31s |
+| R03 | PASS | route roundrobin over 3 backends | backends=3/3 requests=90 errors=0 max_dev=0% [web-bd57b6477-68pqx:30 web-bd57b6477-74ktx:30 web-bd57b6477-wwqx6:30] |
+| R06 | PASS | edge with Redirect: http goes to https | 302 |
+| R06 | PASS | edge with Allow: http and https both answer |  |
+| R06 | PASS | edge with None: https answers, http does not | http 503 |
+| R07 | PASS | edge with its own certificate: the router serves that certificate | 200 web-bd57b6477-wwqx6 |
+| R08 | PASS | passthrough: the client gets the pod's own certificate | 200 tls-b46d75c7c-w8bv9 |
+| R09 | PASS | re-encrypt: answers over TLS on both sides | after 5.57s |
+| R09 | PASS | re-encrypt: a pod certificate the route doesn't trust is refused | 503 |
+| R10 | PASS | path routing: / and /alt reach different Services |  |
+| R11 | PASS | weighted split 80/20 | web=80 alt=20 of 100 |
+| R12 | PASS | sticky sessions | with the cookie 1 pod, without it 3 pods |
+| R13 | PASS | IP allow-list: a client that is not on the list is refused | connection closed |
+| R14 | INFO | client address the pod sees | RequestHeader=X-Forwarded-For:<lab-ip> (the TCP connection itself comes from the router) |
+| R04 | WARN | router reaches pods with the OpenShift allow-from-ingress policy | 28/30 — expected with Cilium: the router uses hostNetwork, so Cilium sees identity host/remote-node, not namespace openshift-ingress; use the CiliumNetworkPolicy from R05 |
 | R05 | PASS | router reaches pods with fromEntities [host, remote-node] | 30/30 |
+
+### capture
+
+| ID | Status | Check | Detail |
+|---|---|---|---|
+| K01 | PASS | oc debug node/master-0.cluster.example has tcpdump | tcpdump version 4.99.0 |
+| K01 | PASS | oc debug node/worker-0.cluster.example has tcpdump | tcpdump version 4.99.0 |
+| K01 | INFO | tcpdump on the node itself, after chroot /host | no: run it in the debug pod, without chroot |
+| K02 | PASS | pod to pod across nodes, on the client's node (master-0.cluster.example) | 10 connections, both directions; seen on: cilium_vxlan lxc179aa063cca4  |
+| K02 | PASS | pod to pod across nodes, on the server's node (worker-0.cluster.example) | 10 connections, both directions; seen on: cilium_vxlan lxc0f41fc56ee27  |
+| K03 | PASS | pod to pod on one node (master-0.cluster.example) | 20 connections, both directions; seen on: lxc179aa063cca4 lxc9d299cc153ac  |
+| K04 | PASS | pod packets inside the VXLAN tunnel (UDP 8472) | 60 packets from the client to the server; tunnel packets per interface: eno12399np0: 100  |
+| K05 | INFO | what a request to a Service looks like in a capture | only the pod IP: Cilium replaces the ClusterIP before the packet is sent, so filter on the pod's IP |
+| K06 | PASS | capture saved as a pcap file on the bastion | artifacts/capture.pcap: 200 packets, 200 between the two pods, 25804 bytes. Command: oc debug node/master-0.cluster.example --no-stdin -q -- sh -c 'timeout 30 tcpdump -nn -U -w - -i any host 10.128.2.172 2>/dev/null' > capture.pcap |
 
 ### ingress-gateway
 
 | ID | Status | Check | Detail |
 |---|---|---|---|
-| I00 | INFO | Cilium Ingress address | <master-0-ip>:30843 (NodePort (no LB IP: set L2_POOL_* so the ingress service gets one)) |
-| I01 | PASS | Ingress /v1 -> v1 | Hostname=v1-6dd77548b5-945nl |
-| I01 | PASS | Ingress /v2 -> v2 | Hostname=v2-784ff4f869-954t4 |
-| I02 | PASS | Ingress host b.e2e.lab.test -> v2 | Hostname=v2-784ff4f869-954t4 |
+| I00 | INFO | Cilium Ingress address | <lab-ip>:30843 (NodePort (no LB IP: set L2_POOL_* so the ingress service gets one)) |
+| I01 | PASS | Ingress /v1 -> v1 | Hostname=v1-6dd77548b5-4f5rn |
+| I01 | PASS | Ingress /v2 -> v2 | Hostname=v2-784ff4f869-f8rlb |
+| I02 | PASS | Ingress host b.e2e.lab.test -> v2 | Hostname=v2-784ff4f869-f8rlb |
 | I02 | PASS | unknown host -> 404 |  |
-| I03 | PASS | Ingress TLS https://t.e2e.lab.test terminates and routes to v1 | Hostname=v1-6dd77548b5-945nl |
+| I03 | PASS | Ingress TLS https://t.e2e.lab.test terminates and routes to v1 | Hostname=v1-6dd77548b5-tktdm |
 | I03 | PASS | http://t.e2e.lab.test redirects to https (TLS host) | http 301 |
-| I04 | PASS | Envoy balances /v1 over both v1 pods | backends=2/2 requests=60 errors=0 max_dev=3% [v1-6dd77548b5-5fjqn:31 v1-6dd77548b5-945nl:29] |
+| I04 | PASS | Envoy balances /v1 over both v1 pods | backends=2/2 requests=60 errors=0 max_dev=7% [v1-6dd77548b5-4f5rn:32 v1-6dd77548b5-tktdm:28] |
 | I05 | PASS | default-deny blocks Envoy -> backend | http 000 |
 | I05 | PASS | fromEntities: [ingress] lets Envoy through again |  |
-| G00 | SKIP | Gateway API | no usable GatewayClass: 'cilium' is missing/not Accepted (Cilium 1.20 needs Gateway API >= v1.6.1 CRDs; OpenShift 4.22 ships v1.4.1 — see AGENTS.md). Set GATEWAY_CLASS to test another implementation |
+| G00 | SKIP | Gateway API | no usable GatewayClass: Cilium's Gateway API controller is off (enable-gateway-api is not true in cilium-config: gatewayAPI.enabled=false, the kit's open-source default; Isovalent also needs GatewayAPI in enterprise.featureGate.approved) — see AGENTS.md. Set GATEWAY_CLASS to test another implementation |
 
 ### monitoring
 
@@ -210,25 +248,35 @@
 | M03 | PASS | Services with endpoints: cilium-agent cilium-operator hubble-metrics cilium-envoy |  |
 | M04 | FAIL | ServiceMonitors present | missing: cilium-agent cilium-operator cilium-envoy hubble  — run monitoring/install.sh scrape (human approval) |
 
+### perf
+
+| ID | Status | Check | Detail |
+|---|---|---|---|
+| F01 | PASS | cilium connectivity perf completed | results: artifacts/perf/ |
+| F02 | PASS | pod to pod on the same node measured | one stream 10058 Mbit/s, several streams 42215 Mbit/s, 39523 requests/s on one connection (p99 36 us), 12204 new connections/s |
+| F03 | PASS | pod to pod across nodes measured | one stream 19437 Mbit/s, several streams 22536 Mbit/s, 17591 requests/s on one connection (p99 92 us), 4950 new connections/s |
+| F04 | INFO | what the pod network costs, same-node | pods reach 39% of the node's own single-stream bandwidth and 97% of its request rate |
+| F04 | INFO | what the pod network costs, other-node | pods reach 97% of the node's own single-stream bandwidth and 81% of its request rate |
+
 ## Metrics
 
 | Suite | ID | Metric | Value | Unit |
 |---|---|---|---|---|
-| churn | C01 | burst_create_wall | 4.68 | s |
-| churn | C01 | burst_create_rate | 8.5 | pods/s |
+| churn | C01 | burst_create_wall | 12.56 | s |
+| churn | C01 | burst_create_rate | 3.2 | pods/s |
 | churn | C01 | create_to_scheduled_s | n=40 p50=0.00s p90=0.00s p99=0.00s max=0.00s mean=0.00s |  |
-| churn | C01 | scheduled_to_network_ready_s | n=40 p50=2.00s p90=2.00s p99=3.00s max=3.00s mean=1.90s |  |
-| churn | C01 | scheduled_to_container_start_s | n=40 p50=2.00s p90=3.00s p99=3.00s max=3.00s mean=2.23s |  |
-| churn | C01 | create_to_ready_s | n=40 p50=2.00s p90=3.00s p99=3.00s max=3.00s mean=2.23s |  |
-| churn | C03 | burst_delete_wall | 4.56 | s |
-| churn | C04 | soak_up | n=3 p50=4.92 p90=5.82 p99=6.03 max=6.05 mean=5.01 | s |
-| churn | C04 | soak_down | n=3 p50=6.74 p90=6.76 p99=6.77 max=6.77 mean=6.52 | s |
-| churn | C05 | job_wall | 18.18 | s |
+| churn | C01 | scheduled_to_network_ready_s | n=40 p50=2.00s p90=6.00s p99=6.00s max=6.00s mean=3.00s |  |
+| churn | C01 | scheduled_to_container_start_s | n=40 p50=2.00s p90=6.00s p99=7.00s max=7.00s mean=3.23s |  |
+| churn | C01 | create_to_ready_s | n=40 p50=2.00s p90=6.00s p99=7.00s max=7.00s mean=3.23s |  |
+| churn | C03 | burst_delete_wall | 8.07 | s |
+| churn | C04 | soak_up | n=3 p50=16.52 p90=19.11 p99=19.70 max=19.76 mean=15.95 | s |
+| churn | C04 | soak_down | n=3 p50=9.42 p90=13.05 p99=13.87 max=13.96 mean=10.52 | s |
+| churn | C05 | job_wall | 49.73 | s |
 | churn | C05 | create_to_scheduled_s | n=60 p50=0.00s p90=0.00s p99=0.00s max=0.00s mean=0.00s |  |
 | churn | C05 | scheduled_to_network_ready_s | n=0 |  |
-| churn | C05 | scheduled_to_container_start_s | n=60 p50=2.00s p90=3.00s p99=3.00s max=3.00s mean=2.20s |  |
+| churn | C05 | scheduled_to_container_start_s | n=60 p50=7.50s p90=16.00s p99=18.00s max=18.00s mean=9.10s |  |
 | churn | C05 | create_to_ready_s | n=0 |  |
-| churn | C06 | zero_failed_requests_during_rollout | samples=189 ok=189 failed=0 failure_window=0s codes={'200': 189} |  |
+| churn | C06 | zero_failed_requests_during_rollout | samples=187 ok=187 failed=0 failure_window=0s codes={'200': 187} |  |
 | statefulset | S01 | sts_create_wall | 6.73 | s |
 | statefulset | S01 | create_to_scheduled_s | n=5 p50=0.00s p90=0.00s p99=0.00s max=0.00s mean=0.00s |  |
 | statefulset | S01 | scheduled_to_network_ready_s | n=5 p50=1.00s p90=1.00s p99=1.00s max=1.00s mean=0.60s |  |
@@ -246,7 +294,33 @@
 | services | V07 | zero_failed_requests_while_backends_scale | samples=190 ok=190 failed=0 failure_window=0s codes={'200': 190} |  |
 | services | V08 | svc_create_to_last_reachable | 89.94 | s |
 | services | V08 | svc_delete | 56.82 | s |
+| conntrack | T05 | ct_tcp_entries_master-0.cluster.example | 83622 | of 1180618 |
+| conntrack | T05 | ct_tcp_entries_worker-0.cluster.example | 23917 | of 1181032 |
 | netpol | N02 | policy_deny_propagation | 4.52 | s |
 | netpol | N03 | policy_allow_propagation | 3.95 | s |
-| ocp-routes | R03 | route_roundrobin_over_3_backends | backends=3/3 requests=90 errors=0 max_dev=0% [web-bd57b6477-6q469:30 web-bd57b6477-n8j6q:30 web-bd57b6477-pc79t:30] |  |
-| ingress-gateway | I04 | Envoy_balances_/v1_over_both_v1_pods | backends=2/2 requests=60 errors=0 max_dev=3% [v1-6dd77548b5-5fjqn:31 v1-6dd77548b5-945nl:29] |  |
+| ocp-routes | R03 | route_roundrobin_over_3_backends | backends=3/3 requests=90 errors=0 max_dev=0% [web-bd57b6477-68pqx:30 web-bd57b6477-74ktx:30 web-bd57b6477-wwqx6:30] |  |
+| ingress-gateway | I04 | Envoy_balances_/v1_over_both_v1_pods | backends=2/2 requests=60 errors=0 max_dev=7% [v1-6dd77548b5-4f5rn:32 v1-6dd77548b5-tktdm:28] |  |
+| perf | F01 | pod-to-pod same-node TCP_CRR | 12204 | op/s |
+| perf | F01 | pod-to-pod same-node TCP_CRR p99 | 192 | us |
+| perf | F01 | pod-to-pod same-node TCP_RR | 39523 | op/s |
+| perf | F01 | pod-to-pod same-node TCP_RR p99 | 36 | us |
+| perf | F01 | host-to-host same-node TCP_CRR | 12730 | op/s |
+| perf | F01 | host-to-host same-node TCP_CRR p99 | 121 | us |
+| perf | F01 | host-to-host same-node TCP_RR | 40835 | op/s |
+| perf | F01 | host-to-host same-node TCP_RR p99 | 33 | us |
+| perf | F01 | pod-to-pod other-node TCP_CRR | 4950 | op/s |
+| perf | F01 | pod-to-pod other-node TCP_CRR p99 | 460 | us |
+| perf | F01 | pod-to-pod other-node TCP_RR | 17591 | op/s |
+| perf | F01 | pod-to-pod other-node TCP_RR p99 | 92 | us |
+| perf | F01 | host-to-host other-node TCP_CRR | 5979 | op/s |
+| perf | F01 | host-to-host other-node TCP_CRR p99 | 298 | us |
+| perf | F01 | host-to-host other-node TCP_RR | 21808 | op/s |
+| perf | F01 | host-to-host other-node TCP_RR p99 | 69 | us |
+| perf | F01 | pod-to-pod same-node TCP_STREAM | 10058 | Mbit/s |
+| perf | F01 | pod-to-pod same-node TCP_STREAM_MULTI | 42215 | Mbit/s |
+| perf | F01 | host-to-host same-node TCP_STREAM | 25890 | Mbit/s |
+| perf | F01 | host-to-host same-node TCP_STREAM_MULTI | 94818 | Mbit/s |
+| perf | F01 | pod-to-pod other-node TCP_STREAM | 19437 | Mbit/s |
+| perf | F01 | pod-to-pod other-node TCP_STREAM_MULTI | 22536 | Mbit/s |
+| perf | F01 | host-to-host other-node TCP_STREAM | 20050 | Mbit/s |
+| perf | F01 | host-to-host other-node TCP_STREAM_MULTI | 23332 | Mbit/s |

@@ -327,17 +327,17 @@ This suite drains a node, so it needs `ALLOW_DISRUPTIVE=1` and a person's approv
 
 ## What our runs showed
 
-We ran the tests on two real OpenShift 5.0.6 clusters with open-source Cilium 1.20.6, on 2026-12-26 and 2026-12-27. Full reports: [standalone cluster](validation/2026-12-26-openshift-5.0.6-cilium-1.20.6/README.md), [hosted cluster](validation/2026-12-26-openshift-5.0.6-hosted-cluster-cilium-1.20.6/README.md) and [the suites added on 2026-12-27](validation/2026-12-27-openshift-5.0.6-new-suites/README.md).
+We ran the tests on two real OpenShift 5.0.6 clusters with open-source Cilium 1.20.6, on 2026-12-26 and 2026-12-27. Full reports: [UPI cluster](validation/upi/README.md) and [hosted cluster](validation/hosted-cluster/README.md).
 
-| | Standalone cluster | Hosted cluster |
+| | UPI cluster | Hosted cluster |
 |---|---|---|
-| Result on 2026-12-26 | 113 PASS, 2 FAIL, 1 WARN, 4 SKIP | 132 PASS, 3 FAIL, 2 WARN, 8 SKIP |
+| Result | 138 PASS, 2 FAIL, 1 WARN, 5 SKIP | 189 PASS, 6 FAIL, 3 WARN, 10 SKIP |
 | 1,000 open TCP connections | all still open after 2 minutes | all still open after 2 minutes |
 | Pod traffic visible in tcpdump | yes | yes |
 | 101 pods back after a node drain | not run | all, with a working network, in 16 s |
 | 219 pods back after a node drain | not run | all, with a working network, but in 209 s (see `U03` below) |
 | 1,000 open connections while a Cilium agent restarted | not run | all still open |
-| 40 pods started at once | all ready in 4.7 s | all ready in 4.2 s |
+| 40 pods started at once | all ready in 4.7 s, and in 12.6 s the next day | all ready in 4.2 s |
 | Failed requests during rollouts and scaling | 0 | 0 |
 | Failed requests while Cilium agents restarted | not run | 0 of 1,734 |
 | Failed requests during a node drain | not run | 0 of 1,155 |
@@ -349,10 +349,11 @@ We ran the tests on two real OpenShift 5.0.6 clusters with open-source Cilium 1.
 | Check | What happened | Is it a problem? |
 |---|---|---|
 | `M04` (both) | The monitoring part was not installed | No, but dashboards are still untested on OpenShift |
-| `H09` (standalone) | All traffic tests passed. One check found old error lines in the logs, from the time of the installation | No |
+| `H09` (UPI) | All traffic tests passed. One check found old error lines in the logs, from the time of the installation | No |
 | `X03`, `ipBlock` test (hosted) | Cilium doesn't apply `ipBlock` rules to pod IPs. This is documented Cilium behaviour | **Check your policies:** select pods by label, not by IP |
 | `X03`, updated-pod test (hosted) | Failed in 1 of 3 runs. When you change a label on a **running** pod, the policy follows only after 8–34 s. New pods are not affected | **Know about it** if you use labels to isolate running pods |
 | `U03`, `U08` (hosted) | 219 pods started on one node at once. Multus, the OpenShift part that calls Cilium for every pod, ran out of threads and crashed. All pods came up, but slowly, and their IPs were released 8 to 10 minutes late | **Yes, if you want many pods per node.** Raise the limits first: [500 pods per node](test-coverage.md#500-pods-per-node) |
+| `U07` (hosted) | Reported a Cilium restart that did not happen. A bug in our check, fixed since | No |
 | `X02` (hosted) | Counts the two conformance tests above, plus OpenShift checks that aren't about the network | No, beyond the two above |
 
 The updated-pod delay comes mostly from a random wait in Cilium (`identity-max-jitter`, 30 s by default). A fix has been proposed to the Cilium project: [cilium/cilium#50984](https://github.com/cilium/cilium/pull/50984).

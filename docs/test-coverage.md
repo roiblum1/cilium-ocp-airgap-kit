@@ -269,42 +269,36 @@ Final regression of preflight → gateway after all fixes: **145 PASS, 0 FAIL**,
 | netpol | all Kubernetes NetworkPolicy checks PASS, including egress DNS to OpenShift's DNS pods on 5353 |
 | routes | R01–R04 PASS (HTTP, edge TLS, roundrobin 3 % deviation, and the OpenShift allow-from-ingress policy, which works on OVN-K; with Cilium the same check is expected to WARN) |
 
-**C. OpenShift 5.0.6 with Cilium 1.20.6 (2 bare-metal nodes, air-gapped lab), 2026-12-26.** This was the first run with Cilium as the CNI of a real OpenShift cluster. It ran every suite that stays in its own namespaces; `lb-l2` and `lb-bgp` were left out because they label nodes. Details, the generated report and the kit bugs it exposed are in [`validation/2026-12-26-openshift-5.0.6-cilium-1.20.6/`](validation/2026-12-26-openshift-5.0.6-cilium-1.20.6/README.md).
+**C. UPI cluster: OpenShift 5.0.6 with Cilium 1.20.6 (2 bare-metal nodes, air-gapped lab), 2026-12-26 and 2026-12-27.** This was the first run with Cilium as the CNI of a real OpenShift cluster. `lb-l2` and `lb-bgp` were left out because they label nodes; `refill`, `disruption` and `conformance` ran on the hosted cluster only. Details, the generated report and the kit bugs it exposed: [`validation/upi/`](validation/upi/README.md).
 
 | Suite | Result |
 |---|---|
 | preflight | 17 PASS, 2 SKIP (L2/BGP not configured); all test images pull from the mirror |
 | health | 17 PASS, 1 FAIL: `cilium connectivity test` **62/63 tests, 471/473 actions OK**. The failure is `check-log-errors` flagging logs from the cluster installation (`AGENTS.md` §5.8) |
-| churn, sts, services, netpol | **58/58 PASS**, PVC-backed StatefulSet included: 40-pod burst Ready in 4.7 s, scheduled→network-ready p99 3 s, zero failed requests in every rollout/scale test, L7 and CCNP policies enforced |
-| routes | 4 PASS, `R04` WARN (expected on Cilium) |
+| churn, sts, services, netpol | **58/58 PASS**, PVC-backed StatefulSet included: 40-pod burst Ready in 4.7 s on the first day and 12.6 s on the second, zero failed requests in every rollout/scale test, L7 and CCNP policies enforced |
+| conntrack | 4 PASS, `T04` SKIP: 1,000 of 1,000 connections established, tracked on both nodes and still open after 2 min |
+| routes | 15 PASS, `R04` WARN (expected on Cilium) |
+| capture | 7 PASS |
 | gateway | Cilium Ingress 9/9 PASS; Gateway API not enabled (SKIP) |
 | monitoring | M01–M03 PASS (all four metrics endpoints serve data), `M04` FAIL because `monitoring/install.sh` was not run |
+| perf | 3 PASS. One stream: 10.1 Gbit/s on the same node, 19.4 across nodes |
 
-Kit bugs found by this run and fixed in the same commit: `H09` on OpenShift needs the privileged SCC in `cilium-test-ccnp1/2` as well (cilium-cli v0.20); `R02` must wait for the edge route like `R01` does; `KEEP_NS=1 ./e2e/run.sh <suite>` was overridden by `config.env`.
+Kit bugs found by this run and fixed: `H09` on OpenShift needs the privileged SCC in `cilium-test-ccnp1/2` as well (cilium-cli v0.20); `R02` must wait for the edge route like `R01` does; `KEEP_NS=1 ./e2e/run.sh <suite>` was overridden by `config.env`.
 
-**C2. OpenShift 5.0.6 hosted cluster (HyperShift, Agent platform, 2 bare-metal workers) with Cilium 1.20.6, 2026-12-26.** Same suites, plus `perf`, `conformance` and `disruption`, on a hosted cluster running on the cluster from C. Details: [`validation/2026-12-26-openshift-5.0.6-hosted-cluster-cilium-1.20.6/`](validation/2026-12-26-openshift-5.0.6-hosted-cluster-cilium-1.20.6/).
+**C2. Hosted cluster: OpenShift 5.0.6 (HyperShift, Agent platform, 2 bare-metal workers) with Cilium 1.20.6, 2026-12-26 and 2026-12-27.** It runs on the cluster from C. Details: [`validation/hosted-cluster/`](validation/hosted-cluster/README.md).
 
 | Suite | Result |
 |---|---|
 | preflight, health | 34 PASS, 2 SKIP, `H05` WARN (`networkType: Other` on a hosted cluster; the check now accepts it, re-check PASS). `cilium connectivity test` **63/63 tests, 474/474 actions OK**, through HyperShift's kube-apiserver-proxy |
 | churn, sts, services, netpol | **57 PASS**, `S07` SKIP (no StorageClass): 40-pod burst Ready in 4.2 s, scheduled→network-ready p99 2 s, zero failed requests in every rollout/scale test |
-| routes, gateway | 13 PASS, `R04` WARN (expected), Gateway API SKIP (not enabled) |
+| conntrack | 6 PASS: 1,000 of 1,000 connections still open after 2 min, and after a Cilium agent restart (`T04`) |
+| routes, gateway | 24 PASS, `R04` WARN (expected), Gateway API SKIP (not enabled) |
+| capture | 7 PASS |
 | monitoring | M01–M03 PASS, `M04` FAIL (`monitoring/install.sh` not run) |
-| perf | First run `F01` FAIL: kit bug (cilium-cli recreates its namespace without the privileged SCC/PSA). After the fix: PASS, pod-to-pod across nodes 22.7 Gbit/s, TCP_RR p50 52 µs |
-| conformance | `openshift-tests` `openshift/network/third-party`: **75–76 of 77 network tests pass** (3 runs). Always failing: the `ipBlock` overlap test (Cilium doesn't apply `ipBlock` to pod IPs, `AGENTS.md` §5 item 10). Once in 3 runs: "deny ingress access to updated pod" (a relabeled pod took longer than the test's 20 s to get its new identity; measured 8–23 s here, 16–34 s on the hub) |
-| disruption | **19/19 PASS**: 0 failed requests during agent restarts (1,734 requests) and a node drain (1,155); operator restart; node reboot back Ready in 197 s with Cilium OK and the pod CIDR kept |
-
-**C3. The new suites on both clusters from C and C2, 2026-12-27.** `conntrack`, `capture`, `refill`, the extended `routes` and `perf`. Details: [`validation/2026-12-27-openshift-5.0.6-new-suites/`](validation/2026-12-27-openshift-5.0.6-new-suites/).
-
-| Suite | Result |
-|---|---|
-| conntrack | Both clusters PASS: 1,000 of 1,000 connections established, tracked on both nodes and still open after 2 min. On the hosted cluster they also survived a Cilium agent restart (`T04`) |
-| capture | Both clusters PASS |
-| routes | Both clusters 15 PASS, `R04` WARN (expected) |
-| perf | Both clusters PASS. Same node, one stream: 10.1 and 11.1 Gbit/s; across nodes: 19.4 and 22.7 Gbit/s |
-| churn, gateway | Standalone cluster, re-run because their shared code moved: 12 PASS and 9 PASS, no FAIL |
-| refill | Hosted cluster only, 250 pods (219 test pods): the drain, the refill and the network of all pods PASS; `U03` and `U08` FAIL (IPs released late, because Multus crashed, see [500 pods per node](#500-pods-per-node)). `U07` reported a Cilium restart that did not happen: a bug in the check, fixed since. The fixed suite then ran with 130 pods (101 test pods): **11 PASS**, all back in 16 s, IPs released in under 6 s, no Multus crash |
-| disruption | Hosted cluster, re-run because its shared code moved: 14 PASS, 0 failed requests; no reboot |
+| perf | 3 PASS. One stream: 11.1 Gbit/s on the same node, 22.7 across nodes. The very first run failed on a kit bug (cilium-cli recreates its namespace without the privileged SCC/PSA), fixed since |
+| conformance | `openshift-tests` `openshift/network/third-party`: **75–76 of 77 network tests pass** (3 runs). Always failing: the `ipBlock` overlap test (Cilium doesn't apply `ipBlock` to pod IPs, `AGENTS.md` §5 item 10). Once in 3 runs: "deny ingress access to updated pod" (a relabeled pod took longer than the test's 20 s to get its new identity; measured 8–23 s here, 16–34 s on the UPI cluster) |
+| disruption | With a reboot: **18 PASS**, `D06` SKIP: 0 failed requests during agent restarts (1,734 requests) and a node drain (1,155); operator restart; node reboot back Ready in 197 s with Cilium OK and the pod CIDR kept. Re-run without a reboot after its shared code moved: 14 PASS, 0 failed requests |
+| refill | 219 test pods (250 on the node): the drain, the refill and the network of all pods PASS; `U03` and `U08` FAIL (IPs released late, because Multus crashed, see [500 pods per node](#500-pods-per-node)). `U07` reported a Cilium restart that did not happen: a bug in the check, fixed since. The fixed suite then ran with 101 test pods (130 on the node): **11 PASS**, all back in 16 s, IPs released in under 6 s, no Multus crash |
 
 **D. Isovalent variant, `isovalent/` (2026-12-04).** Without a subscription bundle, only the parts that don't need one:
 
@@ -322,12 +316,12 @@ Not run anywhere yet, so the real cluster is the first time:
 - `lb-l2` and `lb-bgp` on OpenShift, and real ACI BGP and ARP behaviour
 - the OpenShift platform-monitoring path (ServiceMonitors, Thanos datasource, Route): `monitoring` `M04`–`M09`
 - Cilium Gateway API on OpenShift 5.0 (v1.5.1 CRDs)
-- `conformance` and `disruption` on a standalone (non-hosted) OpenShift cluster, and `conformance` with the broader `openshift/conformance/parallel` suite
+- `conformance`, `disruption` and `refill` on a UPI (non-hosted) OpenShift cluster, and `conformance` with the broader `openshift/conformance/parallel` suite
 
 ## Not covered: known gaps
 - IPv6 / dual-stack, transparent encryption (WireGuard/IPsec), Egress Gateway, ClusterMesh, BGP pod-CIDR advertisement (native routing), Bandwidth Manager, host firewall: not enabled in this kit.
 - Multus secondary networks (macvlan/SR-IOV) next to Cilium.
-- How fast policy follows a label added to a running pod. No suite measures it; conformance on OpenShift 5.0.6 + Cilium 1.20.6 showed 8–34 s from the label to the new identity (`validation/2026-12-26-openshift-5.0.6-hosted-cluster-cilium-1.20.6/`).
+- How fast policy follows a label added to a running pod. No suite measures it; conformance on OpenShift 5.0.6 + Cilium 1.20.6 showed 8–34 s from the label to the new identity ([`validation/hosted-cluster/`](validation/hosted-cluster/README.md)).
 - 500 pods on one node have not been run yet: both validated clusters allow 250, and with 250 Multus already ran out of threads (see [500 pods per node](#500-pods-per-node)).
 - OpenShift upgrades, MachineConfig rollouts and Cilium upgrades with traffic running are not driven by the kit: `disruption` `D06` only watches while a human runs them. Node drain and reboot are covered by `D03`/`D04`.
 - Scale beyond the lab and long soaks (hours). Turn up `CHURN_*`, `DENSITY_PODS_PER_NODE`, `SVC_COUNT`, `CHURN_CYCLES`, `CONNTRACK_*` to stretch it.

@@ -503,36 +503,57 @@ On OpenShift 4.22 with open-source Cilium 1.20, `G00` is **SKIP by design**: its
 <details>
 <summary><b>Exact pass criteria</b></summary>
 
-`cilium connectivity perf`: netperf TCP_RR, TCP_CRR and TCP_STREAM (single and multi-stream), pod-to-pod and host-to-host, same node and across nodes. JSON results in artifacts; the mean of the samples for every combination in the metrics. `F02` and `F03` PASS when all pod-to-pod numbers for the same node and across nodes were measured, and show them. `F04` (INFO) compares pods with the node's own network. There is no speed threshold.
+`cilium connectivity perf`: netperf TCP_RR, TCP_CRR and TCP_STREAM (single and multi-stream), pod-to-pod and host-to-host, same node and across nodes. The stream tests write 16 KB at a time (netperf's default: the node's send buffer). JSON results in artifacts; the mean of the samples for every combination in the metrics. `F02` and `F03` PASS when all pod-to-pod numbers for the same node and across nodes were measured, and show them. `F04` (INFO) compares pods with the node's own network. There is no speed threshold.
 
 </details>
 
 ### Why one stream is slower on the same node
 
-On both validated clusters, one TCP stream between two pods on the **same** node got 10–11 Gbit/s, and 19–23 Gbit/s between two nodes. Several streams, requests per second, new connections and latency are all better on the same node. So this only affects one very large transfer over one connection.
+In the `perf` suite, one TCP stream between two pods on the **same** node gets 10–11 Gbit/s, and 19–23 Gbit/s between two nodes. **This is mostly the benchmark, not a Cilium problem.** The benchmark (`netperf`) sends its data in 16 KB pieces, the default send buffer of these nodes. With larger pieces, the same node is about twice as fast as two nodes.
 
-**Very likely cause: one CPU core does two jobs.** For traffic that stays on the node, the sender's core sends the data and also does most of the receive work for the other pod, including Cilium's eBPF programs. When that core is full, the stream can't go faster. Between two nodes, the other server does the receive work and the network cards help, so the limit is the 25 Gbit/s card.
+We verified this on the hosted cluster on 2026-12-28 (80 CPUs per node, no Cilium changes). One stream, Gbit/s, average of 3 to 5 runs (16 KB on the same node: three series):
 
-**Status: reproduced in a VM on 2026-12-27, not verified on the OpenShift nodes yet.** The VM had 6 arm64 CPUs, kernel 7.2.5, one Kubernetes node and Cilium 1.20.6 with this kit's datapath settings (VXLAN, kube-proxy replacement, legacy host routing, Hubble). Client on CPU 2, server on CPU 3, one stream, average of 3 to 6 runs:
+| | 16 KB pieces (benchmark default) | 64 KB | 256 KB | 1 MB |
+|---|---|---|---|---|
+| **Same node** | **10.5–11.4** | **34.3** | **39.1** | **45.3** |
+| Other node | 22.7 | not measured | not measured | 22.7 |
+| Inside one pod (loopback), for comparison | 41.4 | 47.3 | not measured | 57.5 |
+
+The UPI cluster's control-plane node behaves the same: 11.1 with 16 KB and 37.1 with 1 MB.
+
+**What happens:**
+1. **On the same node, one CPU core is the limit.** The sender's core was 100 % busy, and half of that was network processing (softirq). To another node, the same core was only 39 % busy, because other cores and the other server do part of the work. There the 25 Gbit/s network card is the limit.
+2. **Small pieces make many packets.** On the same node the packets were 8 KB on average, to another node 63 KB. So the full core had to handle about 8 times more packets for the same data. The likely reason: on the same node every 16 KB piece leaves at once, as two packets. On the way to another node the data waits a moment and is merged into large packets.
+
+**The place of the two programs matters too.** With 16 KB pieces on the same node:
+
+| Sender and receiver run on | Gbit/s |
+|---|---|
+| the same core | 16.4 |
+| two cores that share memory (one NUMA node) | 13.3 |
+| two cores on different CPU sockets | 9.0 |
+
+**What to do:** nothing in Cilium. If one application must copy very large data over one connection, let it write 64 KB or more at a time, or use several connections.
+
+<details>
+<summary><b>Do other Cilium settings help? (test in a small VM)</b></summary>
+
+Tested on 2026-12-27 in a VM with 6 arm64 CPUs, kernel 7.2.5, one Kubernetes node and Cilium 1.20.6 with this kit's datapath settings (VXLAN, kube-proxy replacement, legacy host routing, Hubble). Client on CPU 2, server on CPU 3, one `iperf3` stream, average of 3 to 6 runs. Compare the rows with each other, not with the numbers above:
 
 | One stream | Gbit/s | With the receive work moved to a third CPU (RPS) |
 |---|---|---|
 | Loopback, no pods | 33 (MTU 1500), 38–41 (MTU 65536) | not measured |
-| veth pair, no Cilium | 33 | **55** |
-| Cilium, kit settings | 18.5 | **24.9** |
+| veth pair, no Cilium | 33 | 55 |
+| Cilium, kit settings | 18.5 | 24.9 |
 | Cilium, Hubble off | 21.2 | 24.9 |
 | Cilium, `bpf.masquerade=true` (eBPF host routing) | 19.9 | 20.4 (packets skip the queue that RPS uses) |
-| Cilium, netkit and eBPF host routing | 21.0 | **33.2** |
+| Cilium, netkit and eBPF host routing | 21.0 | 33.2 |
 
-- With the kit settings the sender's CPU was at 99 %, and more than half of that was network receive work (softirq). Moving this work to another CPU gave about 35 % more speed.
-- eBPF host routing, netkit or switching Hubble off gain only 1–3 Gbit/s on their own, and the runs differ by about that much anyway. **We don't recommend changing Cilium for this.**
-- Published research agrees on the main point: one core handles about 42 Gbit/s at best, and about 20 % less when the work runs on the wrong CPU socket ([Understanding Host Network Stack Overheads, SIGCOMM 2021](https://cs.cornell.edu/~ragarwal/pubs/network-stack.pdf)).
+eBPF host routing, netkit or switching Hubble off gain only 1–3 Gbit/s on their own, and the runs differ by about that much anyway. **We don't recommend changing Cilium for this.**
 
-Still open:
-- The same test on the OpenShift nodes. They have far more CPUs and may have several sockets, which can add to the slowdown.
-- Four streams reached only 28–30 Gbit/s in the VM, so it does not show the 4 times gain that we measured on both clusters.
+If you measure by hand: `iperf3` 3.9 sometimes hangs for 10 seconds at the end and then reports a "received" speed that is far too low. Use the "sent" value, or compare with the interface counters. `iperf3` also writes 128 KB at a time by default, so its numbers are higher than those of the `perf` suite.
 
-If you measure this by hand: `iperf3` 3.9 sometimes hangs for 10 seconds at the end and then reports a "received" speed that is far too low. Use the "sent" value, or compare with the interface counters.
+</details>
 
 ## conformance: does OpenShift's own test suite agree? (X)
 
@@ -677,11 +698,11 @@ We ran the tests on two real OpenShift 5.0.6 clusters with open-source Cilium 1.
 | Speed between pods on different nodes | 19.4 Gbit/s (node to node: 20.0) | 22.7 Gbit/s (node to node: 23.5) |
 | Speed between pods on the same node | 10.1 Gbit/s with one connection, 42.2 with several | 11.1 Gbit/s with one connection, 44.0 with several |
 
-**Why is one connection slower on the same node?** Only one very big transfer is slower. Normal traffic, with many small requests, is about twice as fast on the same node. For one big transfer, a single CPU core of the node does the sending and most of the receiving, and that core is full. Between two nodes, two servers share the work. We reproduced this in a small VM, but not on these nodes yet. Details: [why one stream is slower on the same node](#why-one-stream-is-slower-on-the-same-node).
+**Why is one connection slower on the same node?** Mostly because of the benchmark: it sends data in 16 KB pieces, and on the same node that makes many small packets for one CPU core. With 1 MB pieces, one connection on the same node reaches 45 Gbit/s, twice the speed between two nodes. Normal traffic, with many small requests, is also about twice as fast on the same node. Verified on the hosted cluster: [why one stream is slower on the same node](#why-one-stream-is-slower-on-the-same-node).
 
 **Why do the two clusters differ?**
 - **More tests on the hosted cluster:** `conformance`, `disruption` and `refill` ran only there. They add 50 PASS and 5 of its 6 FAIL.
-- **Speed between nodes:** the servers differ, not Cilium. Without pods, one connection gets 20.0 Gbit/s on the UPI cluster and 23.5 on the hosted one, and pods reach 96–97 % of that on both. With several connections they are almost equal (22.5 and 22.7). A likely reason, not tested: the UPI nodes are two different servers, and they also run the hosted cluster's control plane.
+- **Speed between nodes:** the servers differ, not Cilium. On the UPI cluster only one direction is slower: 18.8 Gbit/s towards the control-plane node, and 22.6 the other way, the same as on the hosted cluster. The control-plane node is a different server and also runs the hosted cluster's control plane. Without pods the difference is there too (20.0 against 23.5), and with several connections it is gone. Details: [UPI cluster](validation/upi/README.md#speed-between-two-pods).
 
 **The failures, explained**
 
@@ -723,7 +744,6 @@ Not covered by the tests:
 - IPv6 / dual-stack, transparent encryption (WireGuard/IPsec), Egress Gateway, ClusterMesh, BGP pod-CIDR advertisement (native routing), Bandwidth Manager, host firewall: not enabled in this kit.
 - Multus secondary networks (macvlan/SR-IOV) next to Cilium.
 - How fast policy follows a label added to a running pod. No suite measures it; conformance on OpenShift 5.0.6 + Cilium 1.20.6 showed 8–34 s from the label to the new identity ([`validation/hosted-cluster/`](validation/hosted-cluster/README.md)).
-- Why one stream is slower between two pods on the same node: explained and reproduced in a VM, not verified on OpenShift nodes (see [the perf section](#why-one-stream-is-slower-on-the-same-node)).
 - OpenShift upgrades, MachineConfig rollouts and Cilium upgrades with traffic running are not driven by the kit: `disruption` `D06` only watches while a human runs them. Node drain and reboot are covered by `D03`/`D04`.
 - Scale beyond the lab and long soaks (hours). Turn up `CHURN_*`, `DENSITY_PODS_PER_NODE`, `SVC_COUNT`, `CHURN_CYCLES`, `CONNTRACK_*` to stretch it.
 - GRPCRoute, TLSRoute, TCPRoute/UDPRoute, BackendTLSPolicy; Hubble UI.

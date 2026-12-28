@@ -47,7 +47,7 @@ Each suite counts once, with its last run. `disruption` and `refill` count twice
 | p99 latency | 32 µs | 56 µs |
 | New connections per second | 12,087 | 5,749 |
 
-One stream between two pods on the **same** node is slower than between two nodes. With several streams the same node is faster. The UPI cluster shows the same. Very likely cause: on one node, the sender's CPU core also does most of the receive work for the other pod, and that core is full. We reproduced this in a small VM, but have not verified it on these nodes yet: [why one stream is slower on the same node](../../e2e-explained.md#why-one-stream-is-slower-on-the-same-node).
+One stream between two pods on the **same** node looks slower than between two nodes. That is mostly the benchmark, which sends 16 KB at a time. On 2026-12-28 we measured one stream on this cluster with 1 MB at a time: **45.3 Gbit/s on the same node**, and 22.7 between the nodes. Normal traffic and several streams are faster on the same node anyway: [why one stream is slower on the same node](../../e2e-explained.md#why-one-stream-is-slower-on-the-same-node).
 
 ## Refill: a full node
 

@@ -36,7 +36,16 @@ Each suite counts once, with its last run.
 | p99 latency | 36 µs | 92 µs |
 | New connections per second | 12,204 | 4,950 |
 
-One stream between two pods on the **same** node is slower than between two nodes. With several streams the same node is faster. The hosted cluster shows the same. Very likely cause: on one node, the sender's CPU core also does most of the receive work for the other pod, and that core is full. We reproduced this in a small VM, but have not verified it on these nodes yet: [why one stream is slower on the same node](../../e2e-explained.md#why-one-stream-is-slower-on-the-same-node).
+One stream between two pods on the **same** node looks slower than between two nodes. That is mostly the benchmark, which sends 16 KB at a time. On 2026-12-28 we measured one stream on the control-plane node with 1 MB at a time: **37.1 Gbit/s on the same node**. Normal traffic and several streams are faster on the same node anyway: [why one stream is slower on the same node](../../e2e-explained.md#why-one-stream-is-slower-on-the-same-node).
+
+**Between the nodes, only one direction is slower.** Measured on 2026-12-28, Gbit/s, average of 3 runs:
+
+| Direction | One stream | 4 streams |
+|---|---|---|
+| Control-plane node → worker | 22.6 | 22.7 |
+| Worker → control-plane node | **18.8** | 22.1 |
+
+Towards the control-plane node, one CPU core of the receiving program is almost full (73–100 % busy). With 4 streams the work is spread over more cores, and the speed is nearly the same in both directions. The hosted cluster reaches 22.7 with one stream. The nodes without the pod network show a similar difference (20.0 against 23.5), so this comes from the server, not from Cilium. The control-plane node has another CPU model with hyper-threading, and it also runs the control planes of both clusters. We did not test which of these is the reason.
 
 ### Pod starts were slower on the second day
 
